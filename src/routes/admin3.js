@@ -25,13 +25,13 @@ router.post('/preview/draft', A(async (req, res) => {
   if (kind === 'res') {
     const c = RES[key]; if (!c || !can(req.user, c.perm)) return res.status(404).json({ error: 'No preview' });
     if (!['home_sections', 'pages', 'blog_posts', 'categories', 'collections'].includes(c.table)) return res.json({ ok: false });
-    const Database = require('better-sqlite3'); const id = parseInt(b._pv_id) || 0; const data = {};
+    const id = parseInt(b._pv_id) || 0; const data = {};
     for (const [k, , type] of c.fields()) data[k] = type === 'image' ? String(b[k] ?? '').trim() : fieldValue(type, k, b);
     if (c.table === 'home_sections') { data.visible = 1; try { JSON.parse(data.extra || '{}'); } catch (e) { data.extra = '{}'; } data.extra = data.extra || '{}'; }
     if (c.table === 'pages') data.status = 'published';
     if (c.table === 'blog_posts') { data.status = 'published'; data.published_at = new Date(Date.now() - 60000).toISOString().slice(0, 19).replace('T', ' '); }
     if (c.table === 'categories' || c.table === 'collections') data.active = 1;
-    const clone = new Database(db.raw.serialize());
+    const clone = db.raw.previewCopy();
     const old = id ? clone.prepare(`SELECT * FROM ${c.table} WHERE id=?`).get(id) : null;
     if (c.slug) data.slug = U.slug(data.slug || data.name || data.title) || (old && old.slug) || 'preview-draft';
     const run = d => { const ks = Object.keys(d); return id ? (clone.prepare(`UPDATE ${c.table} SET ${ks.map(k => k + '=?').join(',')} WHERE id=?`).run(...Object.values(d), id), id) : clone.prepare(`INSERT INTO ${c.table}(${ks.join(',')}) VALUES(${ks.map(() => '?').join(',')})`).run(...Object.values(d)).lastInsertRowid; };
