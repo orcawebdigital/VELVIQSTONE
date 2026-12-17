@@ -1,5 +1,48 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title><%= mode==='setup'?'Admin setup':'Admin sign in' %> · VELVIQSTONE</title><link rel="icon" href="/brand/favicon-32.png"><link rel="stylesheet" href="/css/admin.css?v=1"></head><body class="authpage"><form class="authcard" method="post" action="/admin/<%= mode %>"><input type="hidden" name="_csrf" value="<%= csrf %>"><img src="<%= S('logo_url') %>" alt="VELVIQSTONE" height="44"><h2><%= mode==='setup'?'Create the administrator account':'Admin sign in' %></h2>
-<% if(typeof error!=='undefined'&&error){ %><p class="err"><%= error %></p><% } %><% if(flash){ %><p class="err"><%= flash.msg %></p><% } %>
-<% if(mode==='setup'){ %><p class="muted">First-time setup. Enter the one-time setup code printed in the server console (or your ADMIN_SETUP_KEY).</p><label>Setup code<input name="code" required autocomplete="off"></label><label>Your name<input name="name" required></label><% } %>
-<label>Email<input type="email" name="email" required autocomplete="username"></label><label>Password<input type="password" name="password" required <%= mode==='setup'?'minlength=10':'' %> autocomplete="<%= mode==='setup'?'new-password':'current-password' %>"></label>
-<% if(mode==='setup'){ %><label>Confirm password<input type="password" name="password2" required minlength="10"></label><% } %><button class="btn"><%= mode==='setup'?'Create admin':'Sign in' %></button></form></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex">
+  <% const heading = {login:'Admin sign in',setup:'Create the administrator account',forgot:'Forgot password?',reset:'Reset your password'}[mode]; %>
+  <title><%= heading %> | VELVIQSTONE</title>
+  <link rel="icon" href="/brand/favicon-32.png">
+  <link rel="stylesheet" href="/css/admin.css?v=1">
+</head>
+<body class="authpage">
+<form class="authcard" method="post" action="/admin/<%= mode %>">
+  <input type="hidden" name="_csrf" value="<%= csrf %>">
+  <img src="<%= S('logo_url') %>" alt="VELVIQSTONE" height="44">
+  <h2><%= heading %></h2>
+  <% if (typeof error !== 'undefined' && error) { %><p class="err" role="alert"><%= error %></p><% } %>
+  <% if (flash) { %><p class="<%= flash.type==='ok'?'muted':'err' %>" role="status"><%= flash.msg %></p><% } %>
+  <% if (mode==='setup') { %>
+    <p class="muted">First-time setup. Enter the one-time setup code from the server console or ADMIN_SETUP_KEY.</p>
+    <label>Setup code<input name="code" required autocomplete="off"></label>
+    <label>Your name<input name="name" required></label>
+  <% } %>
+  <% if (mode==='forgot') { %>
+    <p class="muted">Enter your registered admin email. We’ll send a one-time code so you can choose a new password.</p>
+  <% } %>
+  <% if (mode!=='reset') { %>
+    <label>Email<input type="email" name="email" required maxlength="254" autocomplete="username"></label>
+  <% } %>
+  <% if (mode==='reset') { %>
+    <p class="muted">If your account is eligible, check your inbox and spam folder. Enter the code here within <%= minutes %> minutes.</p>
+    <label>8-digit email code<input name="code" type="text" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" autocomplete="one-time-code" required></label>
+    <label>New password<input name="password" type="password" minlength="12" maxlength="72" autocomplete="new-password" required></label>
+    <small>Use at least 12 characters. All devices will be signed out.</small>
+    <label>Confirm new password<input name="password2" type="password" minlength="12" maxlength="72" autocomplete="new-password" required></label>
+  <% } else if (mode!=='forgot') { %>
+    <label>Password<input type="password" name="password" required <%= mode==='setup'?'minlength=10':'' %> autocomplete="<%= mode==='setup'?'new-password':'current-password' %>"></label>
+    <% if (mode==='setup') { %><label>Confirm password<input type="password" name="password2" required minlength="10" autocomplete="new-password"></label><% } %>
+  <% } %>
+  <button class="btn" type="submit"><%= {login:'Sign in',setup:'Create admin',forgot:'Email me a code',reset:'Reset password'}[mode] %></button>
+  <% if (mode==='login' && typeof adminResetEnabled!=='undefined' && adminResetEnabled) { %>
+    <a href="/admin/forgot">Forgot password?</a>
+  <% } %>
+  <% if (mode==='reset') { %><small>No email? Wait one minute, then <a href="/admin/forgot">request another code</a>.</small><% } %>
+  <% if (mode==='forgot' || mode==='reset') { %><a href="/admin/login">Back to admin sign in</a><% } %>
+</form>
+</body>
+</html>

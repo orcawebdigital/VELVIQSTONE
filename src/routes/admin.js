@@ -8,6 +8,7 @@ const COUNTED = "('confirmed','processing','packed','shipped','out_for_delivery'
 const istToUtc = v => v ? new Date(v.replace(' ', 'T').slice(0, 16) + ':00+05:30').toISOString().slice(0, 19).replace('T', ' ') : '';
 const utcToIst = v => v ? new Date(new Date(v.replace(' ', 'T') + (v.length <= 19 ? 'Z' : '')).getTime() + 19800000).toISOString().slice(0, 16) : '';
 // ---------- auth ----------
+require('../lib/admin-reset')(router);
 router.get('/setup', (req, res) => { if (db.prepare("SELECT 1 FROM users WHERE role!='customer'").get()) return res.redirect('/admin/login'); res.render('admin/auth', { ...res.locals, mode: 'setup' }); });
 router.post('/setup', (req, res) => {
   if (db.prepare("SELECT 1 FROM users WHERE role!='customer'").get()) return res.redirect('/admin/login');
