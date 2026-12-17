@@ -1,0 +1,360 @@
+[
+ {
+  "slug": "butterfly-necklace",
+  "name": "Butterfly Necklace",
+  "imgs": [
+   "piece-24.webp",
+   "piece-19.webp",
+   "piece-7.webp",
+   "piece-26.webp",
+   "piece-22.webp",
+   "piece-27.webp"
+  ],
+  "price": 449,
+  "cat": "Necklaces",
+  "colour": "Gold tone",
+  "desc": "A sweep of golden butterflies rests along a fine chain. Wear it with an open collar or pair it with a shorter pendant."
+ },
+ {
+  "slug": "cobalt-chandelier-earrings",
+  "name": "Cobalt Chandelier Earrings",
+  "imgs": [
+   "piece-6.webp",
+   "piece-1.webp",
+   "piece-5.webp",
+   "piece-16.webp",
+   "piece-4.webp"
+  ],
+  "price": 549,
+  "cat": "Earrings",
+  "colour": "Cobalt blue",
+  "desc": "Cobalt-blue accents trace an open chandelier silhouette. A fringe of small drops adds movement against a plain kurta or evening dress."
+ },
+ {
+  "slug": "emerald-heart-bracelet",
+  "name": "Emerald Heart Bracelet",
+  "imgs": [
+   "piece-25.webp",
+   "piece-9.webp"
+  ],
+  "price": 349,
+  "cat": "Bracelets",
+  "colour": "Green",
+  "desc": "A green heart-shaped charm falls between rounded beads. Its soft curve makes a bright focal point at the wrist."
+ },
+ {
+  "slug": "antique-gold-chandbalis",
+  "name": "Antique Gold Chandbalis",
+  "imgs": [
+   "piece-1.webp",
+   "piece-6.webp",
+   "piece-5.webp",
+   "piece-16.webp",
+   "piece-4.webp"
+  ],
+  "price": 499,
+  "cat": "Earrings",
+  "colour": "Antique gold",
+  "desc": "Crescent-shaped drops frame red accents and a small dangling bell. Pair the warm tones with a sari or a simple cotton kurta."
+ },
+ {
+  "slug": "pearl-bow-earrings",
+  "name": "Pearl Bow Earrings",
+  "imgs": [
+   "piece-5.webp",
+   "piece-6.webp",
+   "piece-1.webp",
+   "piece-16.webp",
+   "piece-4.webp"
+  ],
+  "price": 349,
+  "cat": "Earrings",
+  "colour": "Gold and ivory",
+  "desc": "Sculpted bows sit beside ivory-coloured bead accents. The mismatched arrangement gives a classic ribbon motif a playful finish."
+ },
+ {
+  "slug": "violet-necklace-and-stud-set",
+  "name": "Violet Necklace and Stud Set",
+  "imgs": [
+   "piece-7.webp",
+   "piece-24.webp",
+   "piece-26.webp",
+   "piece-22.webp",
+   "piece-27.webp"
+  ],
+  "price": 649,
+  "cat": "Necklaces",
+  "colour": "Violet",
+  "desc": "Violet-coloured accents follow the line of the necklace. Matching studs echo the shape for a coordinated look."
+ },
+ {
+  "slug": "lantern-jhumkas",
+  "name": "Lantern Jhumkas",
+  "imgs": [
+   "piece-16.webp",
+   "piece-17.webp",
+   "piece-6.webp",
+   "piece-1.webp",
+   "piece-5.webp",
+   "piece-4.webp"
+  ],
+  "price": 449,
+  "cat": "Earrings",
+  "colour": "Multicolour",
+  "desc": "Lantern-shaped drops combine yellow, green and red details. Their small hanging accents frame the face with colour."
+ },
+ {
+  "slug": "emerald-square-pendant",
+  "name": "Emerald Square Pendant",
+  "imgs": [
+   "piece-26.webp",
+   "piece-24.webp",
+   "piece-7.webp",
+   "piece-22.webp",
+   "piece-27.webp"
+  ],
+  "price": 399,
+  "cat": "Necklaces",
+  "colour": "Emerald green",
+  "desc": "A square green accent sits at the end of a slender gold-tone chain. The clean outline layers easily with rounder shapes."
+ },
+ {
+  "slug": "sunburst-studs",
+  "name": "Sunburst Studs",
+  "imgs": [
+   "piece-4.webp",
+   "piece-6.webp",
+   "piece-1.webp",
+   "piece-5.webp",
+   "piece-16.webp"
+  ],
+  "price": 299,
+  "cat": "Earrings",
+  "colour": "Antique gold",
+  "desc": "A dark red centre is framed by a textured sunburst. These round studs bring a touch of warm colour close to the ear."
+ },
+ {
+  "slug": "raspberry-necklace-and-stud-set",
+  "name": "Raspberry Necklace and Stud Set",
+  "imgs": [
+   "piece-22.webp",
+   "piece-24.webp",
+   "piece-7.webp",
+   "piece-26.webp",
+   "piece-27.webp"
+  ],
+  "price": 649,
+  "cat": "Necklaces",
+  "colour": "Raspberry pink",
+  "desc": "Raspberry-pink accents step along the neckline with matching studs to finish the set."
+ },
+ {
+  "slug": "black-beaded-hoops",
+  "name": "Black Beaded Hoops",
+  "imgs": [
+   "piece-0.webp",
+   "piece-8.webp",
+   "piece-6.webp",
+   "piece-1.webp",
+   "piece-5.webp",
+   "piece-16.webp"
+  ],
+  "price": 299,
+  "cat": "Earrings",
+  "colour": "Black",
+  "desc": "Dark beads alternate along a curved hoop for a graphic, high-contrast look."
+ },
+ {
+  "slug": "dragonfly-pendant",
+  "name": "Dragonfly Pendant",
+  "imgs": [
+   "piece-27.webp",
+   "piece-24.webp",
+   "piece-7.webp",
+   "piece-26.webp",
+   "piece-22.webp"
+  ],
+  "price": 399,
+  "cat": "Necklaces",
+  "colour": "Gold tone",
+  "desc": "An open-winged dragonfly hangs from a fine chain, bringing an airy shape to a layered neckline."
+ },
+ {
+  "slug": "antique-chandelier-earrings",
+  "name": "Antique Chandelier Earrings",
+  "imgs": [
+   "piece-3.webp",
+   "piece-2.webp",
+   "piece-6.webp",
+   "piece-1.webp",
+   "piece-5.webp",
+   "piece-16.webp"
+  ],
+  "price": 499,
+  "cat": "Earrings",
+  "colour": "Antique gold",
+  "desc": "Floral tops lead into open, tiered drops with dark accents and a gold-tone fringe."
+ },
+ {
+  "slug": "maple-leaf-studs",
+  "name": "Maple Leaf Studs",
+  "imgs": [
+   "piece-18.webp",
+   "piece-6.webp",
+   "piece-1.webp",
+   "piece-5.webp",
+   "piece-16.webp"
+  ],
+  "price": 249,
+  "cat": "Earrings",
+  "colour": "Gold tone",
+  "desc": "Veined leaf shapes pick up light across their textured surface. Style them with a crisp shirt or soft knit."
+ },
+ {
+  "slug": "ruby-chandelier-earrings",
+  "name": "Ruby Chandelier Earrings",
+  "imgs": [
+   "piece-23.webp",
+   "piece-6.webp",
+   "piece-1.webp",
+   "piece-5.webp",
+   "piece-16.webp"
+  ],
+  "price": 499,
+  "cat": "Earrings",
+  "colour": "Ruby red",
+  "desc": "Pink-red drops hang beneath a geometric chandelier frame. Wear them as the single bright accent in an evening look."
+ },
+ {
+  "slug": "zigzag-beaded-drops",
+  "name": "Zigzag Beaded Drops",
+  "imgs": [
+   "piece-21.webp",
+   "piece-6.webp",
+   "piece-1.webp",
+   "piece-5.webp",
+   "piece-16.webp"
+  ],
+  "price": 299,
+  "cat": "Earrings",
+  "colour": "Jet black",
+  "desc": "Glossy black beads follow an angular descending line, giving these earrings a graphic profile."
+ },
+ {
+  "slug": "rose-charm-bracelet",
+  "name": "Rose Charm Bracelet",
+  "imgs": [
+   "piece-9.webp",
+   "piece-25.webp"
+  ],
+  "price": 349,
+  "cat": "Bracelets",
+  "colour": "Rose",
+  "desc": "Rose-coloured beads form a ring around a dangling charm. Stack it with a slim bangle or wear it alone."
+ },
+ {
+  "slug": "petal-pink-necklace-set",
+  "name": "Petal Pink Necklace Set",
+  "imgs": [
+   "piece-10.webp",
+   "piece-24.webp",
+   "piece-7.webp",
+   "piece-26.webp",
+   "piece-22.webp"
+  ],
+  "price": 599,
+  "cat": "Necklaces",
+  "colour": "Pink",
+  "desc": "A row of bright pink accents curves around the neckline with matching ear pieces."
+ },
+ {
+  "slug": "purple-hoop-jhumkas",
+  "name": "Purple Hoop Jhumkas",
+  "imgs": [
+   "piece-11.webp",
+   "piece-6.webp",
+   "piece-1.webp",
+   "piece-5.webp",
+   "piece-16.webp"
+  ],
+  "price": 399,
+  "cat": "Earrings",
+  "colour": "Violet",
+  "desc": "Violet bell-shaped drops swing beneath gold-tone hoops, combining two familiar earring shapes."
+ },
+ {
+  "slug": "tiered-gold-drops",
+  "name": "Tiered Gold Drops",
+  "imgs": [
+   "piece-12.webp",
+   "piece-6.webp",
+   "piece-1.webp",
+   "piece-5.webp",
+   "piece-16.webp"
+  ],
+  "price": 399,
+  "cat": "Earrings",
+  "colour": "Gold tone",
+  "desc": "Small gold-tone tiers descend from a floral top to form a long, gently moving earring."
+ },
+ {
+  "slug": "forest-green-necklace-set",
+  "name": "Forest Green Necklace Set",
+  "imgs": [
+   "piece-13.webp",
+   "piece-24.webp",
+   "piece-7.webp",
+   "piece-26.webp",
+   "piece-22.webp"
+  ],
+  "price": 599,
+  "cat": "Necklaces",
+  "colour": "Forest green",
+  "desc": "Deep green accents follow the neckline with matching earrings for a coordinated colour story."
+ },
+ {
+  "slug": "sapphire-blue-necklace-set",
+  "name": "Sapphire Blue Necklace Set",
+  "imgs": [
+   "piece-14.webp",
+   "piece-24.webp",
+   "piece-7.webp",
+   "piece-26.webp",
+   "piece-22.webp"
+  ],
+  "price": 599,
+  "cat": "Necklaces",
+  "colour": "Blue",
+  "desc": "Blue accents form an even rhythm across the necklace. The companion earrings repeat the same tone."
+ },
+ {
+  "slug": "ivory-beaded-hoops",
+  "name": "Ivory Beaded Hoops",
+  "imgs": [
+   "piece-15.webp",
+   "piece-6.webp",
+   "piece-1.webp",
+   "piece-5.webp",
+   "piece-16.webp"
+  ],
+  "price": 299,
+  "cat": "Earrings",
+  "colour": "Ivory",
+  "desc": "Light-coloured beads follow a curved hoop for a soft finish beside the face."
+ },
+ {
+  "slug": "rose-drape-necklace",
+  "name": "Rose Drape Necklace",
+  "imgs": [
+   "piece-20.webp",
+   "piece-24.webp",
+   "piece-7.webp",
+   "piece-26.webp",
+   "piece-22.webp"
+  ],
+  "price": 399,
+  "cat": "Necklaces",
+  "colour": "Rose tone",
+  "desc": "A fine chain dotted with small accents draws a delicate line along the neckline."
+ }
+]
