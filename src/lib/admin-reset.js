@@ -8,10 +8,14 @@ const minutes = () => {
   const n = Number(process.env.ADMIN_RESET_MINUTES);
   return Number.isInteger(n) && n >= 5 && n <= 30 ? n : 10;
 };
-const allowed = email => {
-  const list = (process.env.ADMIN_RESET_EMAIL || '').trim().toLowerCase();
-  return !list || list.split(',').map(s => s.trim()).includes(email.toLowerCase());
-};
+const destination = () => (process.env.ADMIN_RESET_EMAIL || '').trim().toLowerCase();
+const allowed = email => !!destination() && destination() === email.toLowerCase();
+function mask(email) {
+  const [name,domain]=email.split('@');
+  const letters=Array.from(name);
+  const visible=letters.length>=6 ? 3 : letters.length>=3 ? 1 : 0;
+  return letters.slice(0,visible).join('')+'**'+(letters.length>=4 ? letters.at(-1) : '')+'@'+domain;
+}
 const secret = process.env.AUTH_SECRET || process.env.SESSION_SECRET || crypto.randomBytes(32);
 const mac = (...fields) => crypto.createHmac('sha256', secret).update(JSON.stringify(fields)).digest('hex');
 db.exec(`CREATE TABLE IF NOT EXISTS admin_recovery(
@@ -80,10 +84,10 @@ const digest = (user, challenge, sid, code) =>
 const issue = db.transaction((email, challenge, sid) => {
   const now = Date.now();
   db.prepare('DELETE FROM admin_recovery WHERE issued < ?').run(now - 1800000);
-  const u = db.prepare("SELECT * FROM users WHERE email=? AND status='active' AND role!='customer'").get(email);
+  const u = db.prepare("SELECT * FROM users WHERE email=? AND status='active' AND role='super_admin'").get(email);
   if (!u || !allowed(u.email) || !/^[^\s<>,;@"]+@[^\s<>,;@"]+\.[^\s<>,;@"]+$/.test(u.email)) return;
   const recent = db.prepare('SELECT COUNT(*) n, MAX(issued) last FROM admin_recovery WHERE uid=? AND issued>?').get(u.id, now-900000);
-  if (recent.n >= 3 || recent.last > now-60000) return;
+  if (recent.n >= 3 || recent.last > now-60000) return {limited:true};
   const code = String(crypto.randomInt(100000000)).padStart(8,'0');
   db.prepare('INSERT INTO admin_recovery(challenge,uid,digest,issued,expires) VALUES(?,?,?,?,?)')
     .run(challenge, u.id, digest(u, challenge, sid, code), now, now + minutes()*60000);
@@ -92,7 +96,7 @@ const issue = db.transaction((email, challenge, sid) => {
 
 const verify = db.transaction((challenge, sid, code, newHash) => {
   const row = db.prepare(`SELECT u.*, r.digest FROM admin_recovery r JOIN users u ON u.id=r.uid
-    WHERE r.challenge=? AND r.expires>? AND r.attempts<5 AND u.status='active' AND u.role!='customer'`).get(challenge, Date.now());
+    WHERE r.challenge=? AND r.expires>? AND r.attempts<5 AND u.status='active' AND u.role='super_admin'`).get(challenge, Date.now());
   if (!row || !enabled() || !allowed(row.email)) return false;
   if (!crypto.timingSafeEqual(Buffer.from(row.digest),Buffer.from(digest(row,challenge,sid,code)))) {
     db.prepare('UPDATE admin_recovery SET attempts=attempts+1 WHERE challenge=?').run(challenge);
@@ -116,29 +120,41 @@ module.exports = function mount(router) {
     if (!enabled() || req.query.__pv) return res.redirect('/admin/login');
     if (req.user) return res.redirect(req.user.role==='customer'?'/account':'/admin');
     res.locals.minutes = minutes();
+    res.locals.maskedEmail = req.session.adminMaskedEmail || '';
+    res.locals.deliveryAvailable = true;
     next();
   });
   router.get('/forgot',(req,res)=>res.render('admin/auth',{mode:'forgot'}));
-  router.post('/forgot',throttle(8),(req,res)=>{
-    if (!U.smtpOn()) return res.status(503).render('admin/auth',{mode:'forgot',error:'Email delivery is not configured. Contact the store owner.'});
-    const email = String(req.body.email || '').trim().toLowerCase().slice(0,255);
-    const challenge = crypto.randomBytes(32).toString('hex');
-    const mail = issue(email,challenge,req.sessionID);
-    // Keep previous challenges usable during a resend cooldown.
-    const pending = req.session.adminRecovery || [];
-    req.session.adminRecovery = [...pending.slice(-7),challenge];
-    res.redirect('/admin/reset');
-    if (mail) setImmediate(async()=>{
+  router.post('/forgot',throttle(8),async(req,res,next)=>{
+    try {
+      const unavailable = () => res.status(503).render('admin/auth',{mode:'forgot',deliveryAvailable:false,error:'Password recovery is unavailable. Contact the store owner.'});
+      if (!U.smtpOn() || !destination()) return unavailable();
+      const challenge = crypto.randomBytes(32).toString('hex');
+      // Never use a recipient supplied by the browser.
+      const mail = issue(destination(),challenge,req.sessionID);
+      if (!mail) return unavailable();
+      if (mail.limited) {
+        const prior=req.session.adminRecovery?.length && req.session.adminMaskedEmail;
+        return res.status(429).render('admin/auth',{mode:prior?'reset':'forgot',
+          error:'Please wait before requesting another code. Up to 3 emails are allowed per 15 minutes.'});
+      }
+      let sent=false;
       try {
-        const sent = await U.mail(mail.email,'VELVIQSTONE admin password reset',
+        sent=await U.mail(mail.email,'VELVIQSTONE admin password reset',
           '<h2>Reset your admin password</h2><p>Enter this code in the same browser where you requested it.</p><h1>'+mail.code+'</h1><p>It expires in '+minutes()+' minutes. Never share your code. If you did not request this, ignore this email.</p>');
+      } finally {
         if (!sent) db.prepare('DELETE FROM admin_recovery WHERE challenge=?').run(challenge);
-      } catch { console.error('Admin reset email could not be sent'); }
-    });
+      }
+      if (!sent) return unavailable();
+      req.session.adminMaskedEmail=mask(mail.email);
+      req.session.adminRecovery=[...(req.session.adminRecovery||[]).slice(-2),challenge];
+      return res.redirect('/admin/reset');
+    } catch(err) { next(err); }
   });
-  router.get('/reset',(req,res)=>req.session.adminRecovery?.length ? res.render('admin/auth',{mode:'reset'}) : res.redirect('/admin/forgot'));
+  router.get('/reset',(req,res)=>req.session.adminRecovery?.length && req.session.adminMaskedEmail ? res.render('admin/auth',{mode:'reset'}) : res.redirect('/admin/forgot'));
   router.post('/reset',throttle(15),async(req,res,next)=>{
     try {
+      if (!req.session.adminMaskedEmail) return res.redirect('/admin/forgot');
       const {password,password2} = req.body;
       const code = String(req.body.code || '').trim();
       const fail = error=>res.status(400).render('admin/auth',{mode:'reset',error});

@@ -22,13 +22,14 @@
     <label>Your name<input name="name" required></label>
   <% } %>
   <% if (mode==='forgot') { %>
-    <p class="muted">Enter your registered admin email. We’ll send a one-time code so you can choose a new password.</p>
+    <% if (deliveryAvailable) { %><p class="muted">Send a one-time code to the registered admin email.</p><% } %>
   <% } %>
-  <% if (mode!=='reset') { %>
+  <% if (mode==='login' || mode==='setup') { %>
     <label>Email<input type="email" name="email" required maxlength="254" autocomplete="username"></label>
   <% } %>
   <% if (mode==='reset') { %>
-    <p class="muted">If your account is eligible, check your inbox and spam folder. Enter the code here within <%= minutes %> minutes.</p>
+    <p role="status">We sent an 8-digit code to <strong><%= maskedEmail %></strong>.</p>
+    <small>Enter it here within <%= minutes %> minutes. Check your spam folder if needed.</small>
     <label>8-digit email code<input name="code" type="text" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" autocomplete="one-time-code" required></label>
     <label>New password<input name="password" type="password" minlength="12" maxlength="72" autocomplete="new-password" required></label>
     <small>Use at least 12 characters. All devices will be signed out.</small>
@@ -37,12 +38,15 @@
     <label>Password<input type="password" name="password" required <%= mode==='setup'?'minlength=10':'' %> autocomplete="<%= mode==='setup'?'new-password':'current-password' %>"></label>
     <% if (mode==='setup') { %><label>Confirm password<input type="password" name="password2" required minlength="10" autocomplete="new-password"></label><% } %>
   <% } %>
-  <button class="btn" type="submit"><%= {login:'Sign in',setup:'Create admin',forgot:'Email me a code',reset:'Reset password'}[mode] %></button>
+  <% if (mode!=='forgot' || deliveryAvailable) { %><button class="btn" type="submit"><%= {login:'Sign in',setup:'Create admin',forgot:'Email me a code',reset:'Reset password'}[mode] %></button><% } %>
   <% if (mode==='login' && typeof adminResetEnabled!=='undefined' && adminResetEnabled) { %>
-    <a href="/admin/forgot">Forgot password?</a>
+    <button type="submit" form="send-admin-code" style="background:none;border:0;color:#16286b;text-decoration:underline;cursor:pointer;padding:.5rem">Forgot password?</button>
   <% } %>
   <% if (mode==='reset') { %><small>No email? Wait one minute, then <a href="/admin/forgot">request another code</a>.</small><% } %>
   <% if (mode==='forgot' || mode==='reset') { %><a href="/admin/login">Back to admin sign in</a><% } %>
 </form>
+<% if (mode==='login' && typeof adminResetEnabled!=='undefined' && adminResetEnabled) { %>
+<form hidden id="send-admin-code" action="/admin/forgot" method="post"><input type="hidden" name="_csrf" value="<%= csrf %>"></form>
+<% } %>
 </body>
 </html>
