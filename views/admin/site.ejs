@@ -1,0 +1,18 @@
+<p class="muted">Everything you can change on the website, in one place. Editing a page or section opens a <b>live preview beside the editor</b>. Press <kbd>Ctrl</kbd>+<kbd>K</kbd> (or <kbd>/</kbd>) anywhere to search what you want to do and jump straight to it.</p>
+<a class="vcta" href="/admin/site/visual"><b>Visual editor</b><span>Open your website and just tap anything (text, picture, section, product, menu, footer) to edit it. Works on every page.</span><i>Open →</i></a>
+<div class="hub">
+<div class="card"><h3>Look &amp; feel</h3><ul class="hl2">
+<li><a href="/admin/settings/background">Background &amp; Effects</a><small>Silk video, floating gems, scroll effect, animations on/off</small></li>
+<li><a href="/admin/settings/branding">Logo, colours &amp; fonts</a><small>Brand look of the whole website</small></li>
+<li><a href="/admin/settings/header">Menu, announcement bar &amp; popup</a><small>Top links and messages</small></li>
+<li><a href="/admin/settings/social">Social links &amp; footer icons</a></li>
+<li><a href="/admin/settings/seo">SEO &amp; analytics</a></li></ul></div>
+<div class="card"><h3>Homepage sections</h3><ul class="hl2"><% sections.forEach(s=>{ %><li><a href="/admin/r/home/<%= s.id %>"><%= s.title||s.type %></a><small><%= s.type %><%= s.visible?'':' · hidden' %> · order <%= s.sort %></small></li><% }) %></ul>
+<p class="bar"><a class="btn sm" href="/admin/r/home/new">+ Add section / banner</a><a class="btn sm ghost" href="/admin/r/home">Reorder &amp; hide</a></p></div>
+<div class="card"><h3>Pages &amp; policies</h3><ul class="hl2"><% pages.forEach(p=>{ %><li><a href="/admin/r/pages/<%= p.id %>"><%= p.title %></a><small>/pages/<%= p.slug %><%= p.status==='published'?'':' · draft' %></small></li><% }) %></ul>
+<p class="bar"><a class="btn sm" href="/admin/r/pages/new">+ Add page</a></p></div>
+<div class="card"><h3>Content &amp; catalogue</h3><ul class="hl2">
+<li><a href="/admin/products">Products</a><small>Photos, prices, stock</small></li>
+<li><a href="/admin/r/categories">Categories</a></li><li><a href="/admin/r/collections">Collections</a></li>
+<li><a href="/admin/r/blog">Blog</a></li><li><a href="/admin/media">Media library</a><small>Upload photos &amp; videos</small></li></ul></div>
+</div>

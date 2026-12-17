@@ -1,0 +1,2 @@
+<section class="phead sec-dark"><div class="container"><h1 class="h1 sm">Notifications</h1></div></section>
+<section class="sec sec-light tight"><div class="container agrid"><%- include('nav') %><div><% if(!ev.length){ %><p class="muted">No notifications yet.</p><% } %><% ev.forEach(e=>{ %><div class="box"><b><%= U.statusLabel(e.status) %></b> · <a href="/account/orders/<%= e.ref %>"><%= e.ref %></a><br><small><%= e.created_at %> UTC</small><% if(e.note){ %><p><%= e.note %></p><% } %></div><% }) %></div></div></section>

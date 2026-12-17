@@ -1,0 +1,2 @@
+<section class="sec sec-light"><div class="container authbox"><img src="<%= S('logo_url') %>" alt="<%= S('brand_name') %>" height="44"><h1 class="h3">Confirm sign-in</h1><p class="muted">Tap the button to finish signing in to your <%= S('brand_name') %> account.</p>
+<form method="post" action="/account/magic/<%= t %>"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn full dk">Sign me in</button></form></div></section>

@@ -1,0 +1,72 @@
+const Database = require('better-sqlite3');
+const path = require('path');
+const fs = require('fs');
+const dir = process.env.DATA_DIR || path.join(__dirname, '../../data');
+fs.mkdirSync(dir, { recursive: true });
+const db = new Database(path.join(dir, process.env.DB_FILE || 'velviqstone.db'));
+db.pragma('journal_mode = WAL');
+db.pragma('synchronous = NORMAL');   // WAL + NORMAL is safe and far faster than FULL (no fsync on every write)
+db.pragma('temp_store = MEMORY');
+db.pragma('cache_size = -32000');
+db.pragma('busy_timeout = 5000');
+db.pragma('foreign_keys = ON');
+db.exec(`
+CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS sessions(sid TEXT PRIMARY KEY, sess TEXT NOT NULL, expires INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, name TEXT, email TEXT UNIQUE COLLATE NOCASE, phone TEXT, password_hash TEXT,
+ role TEXT DEFAULT 'customer', status TEXT DEFAULT 'active', verified INTEGER DEFAULT 0, verify_token TEXT, reset_token TEXT, reset_expires INTEGER,
+ marketing INTEGER DEFAULT 0, tags TEXT, notes TEXT, cart_json TEXT, delete_requested INTEGER DEFAULT 0, last_login TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS addresses(id INTEGER PRIMARY KEY, user_id INTEGER REFERENCES users(id) ON DELETE CASCADE, label TEXT, name TEXT, phone TEXT,
+ line1 TEXT, line2 TEXT, landmark TEXT, city TEXT, state TEXT, pincode TEXT, is_default INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS categories(id INTEGER PRIMARY KEY, slug TEXT UNIQUE, name TEXT, description TEXT, image TEXT, sort INTEGER DEFAULT 0, active INTEGER DEFAULT 1, seo_title TEXT, seo_desc TEXT);
+CREATE TABLE IF NOT EXISTS collections(id INTEGER PRIMARY KEY, slug TEXT UNIQUE, name TEXT, description TEXT, image TEXT, sort INTEGER DEFAULT 0, active INTEGER DEFAULT 1, seo_title TEXT, seo_desc TEXT);
+CREATE TABLE IF NOT EXISTS products(id INTEGER PRIMARY KEY, slug TEXT UNIQUE, name TEXT NOT NULL, sku TEXT UNIQUE, category_id INTEGER, collection_id INTEGER, subcategory TEXT,
+ short_desc TEXT, description TEXT, mrp INTEGER DEFAULT 0, price INTEGER DEFAULT 0, cost_price INTEGER DEFAULT 0, stock INTEGER DEFAULT 0, low_stock INTEGER DEFAULT 3, track_stock INTEGER DEFAULT 1,
+ status TEXT DEFAULT 'draft', badge TEXT, colour TEXT, occasions TEXT, tags TEXT, specs TEXT, care TEXT, hsn TEXT, tax_rate REAL DEFAULT 0, returnable INTEGER DEFAULT 1,
+ seo_title TEXT, seo_desc TEXT, is_new INTEGER DEFAULT 0, is_best INTEGER DEFAULT 0, is_trending INTEGER DEFAULT 0, is_featured INTEGER DEFAULT 0, sold INTEGER DEFAULT 0,
+ publish_at TEXT, video TEXT, related TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP, updated_at TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE INDEX IF NOT EXISTS idx_products_cat ON products(category_id, status);
+CREATE TABLE IF NOT EXISTS product_images(id INTEGER PRIMARY KEY, product_id INTEGER REFERENCES products(id) ON DELETE CASCADE, url TEXT, public_id TEXT, alt TEXT, sort INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS variants(id INTEGER PRIMARY KEY, product_id INTEGER REFERENCES products(id) ON DELETE CASCADE, label TEXT, sku TEXT, price INTEGER, mrp INTEGER, stock INTEGER DEFAULT 0, active INTEGER DEFAULT 1);
+CREATE TABLE IF NOT EXISTS wishlist(user_id INTEGER, product_id INTEGER, PRIMARY KEY(user_id, product_id));
+CREATE TABLE IF NOT EXISTS orders(id INTEGER PRIMARY KEY, ref TEXT UNIQUE, user_id INTEGER, name TEXT, email TEXT, phone TEXT, alt_phone TEXT, address TEXT, items TEXT,
+ subtotal INTEGER, discount INTEGER DEFAULT 0, shipping INTEGER DEFAULT 0, tax INTEGER DEFAULT 0, total INTEGER, coupon TEXT, channel TEXT DEFAULT 'web', payment_method TEXT,
+ payment_status TEXT DEFAULT 'unpaid', status TEXT DEFAULT 'pending_payment', notes TEXT, admin_notes TEXT, courier TEXT, tracking_no TEXT, tracking_url TEXT,
+ rzp_order_id TEXT, rzp_payment_id TEXT, refunded INTEGER DEFAULT 0, delivered_at TEXT, stock_released INTEGER DEFAULT 0,
+ created_at TEXT DEFAULT CURRENT_TIMESTAMP, updated_at TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE INDEX IF NOT EXISTS idx_orders_user ON orders(user_id);
+CREATE TABLE IF NOT EXISTS order_events(id INTEGER PRIMARY KEY, order_id INTEGER REFERENCES orders(id) ON DELETE CASCADE, status TEXT, note TEXT, visible INTEGER DEFAULT 1, actor TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS payments(id INTEGER PRIMARY KEY, order_id INTEGER, rzp_order_id TEXT, rzp_payment_id TEXT, event_id TEXT UNIQUE, status TEXT, amount INTEGER, method TEXT, raw TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS refunds(id INTEGER PRIMARY KEY, order_id INTEGER, rzp_refund_id TEXT, amount INTEGER, status TEXT, reason TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS coupons(id INTEGER PRIMARY KEY, code TEXT UNIQUE COLLATE NOCASE, description TEXT, type TEXT DEFAULT 'percent', value REAL DEFAULT 0, min_order INTEGER DEFAULT 0, max_discount INTEGER DEFAULT 0,
+ starts_at TEXT, ends_at TEXT, usage_limit INTEGER DEFAULT 0, per_user INTEGER DEFAULT 0, first_order INTEGER DEFAULT 0, category_id INTEGER, automatic INTEGER DEFAULT 0, active INTEGER DEFAULT 0, used INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS coupon_usage(id INTEGER PRIMARY KEY, coupon_id INTEGER, order_id INTEGER, user_id INTEGER, email TEXT);
+CREATE TABLE IF NOT EXISTS reviews(id INTEGER PRIMARY KEY, product_id INTEGER, user_id INTEGER, name TEXT, rating INTEGER, title TEXT, body TEXT, images TEXT, verified INTEGER DEFAULT 0, status TEXT DEFAULT 'pending', reply TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS returns(id INTEGER PRIMARY KEY, order_id INTEGER, user_id INTEGER, reason TEXT, details TEXT, status TEXT DEFAULT 'requested', refund_amount INTEGER DEFAULT 0, admin_note TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP, updated_at TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS tickets(id INTEGER PRIMARY KEY, ref TEXT, name TEXT, email TEXT, phone TEXT, order_ref TEXT, subject TEXT, message TEXT, status TEXT DEFAULT 'open', reply TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS grievances(id INTEGER PRIMARY KEY, ref TEXT, name TEXT, email TEXT, phone TEXT, order_ref TEXT, details TEXT, status TEXT DEFAULT 'received', response TEXT, acknowledged_at TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS subscribers(id INTEGER PRIMARY KEY, email TEXT UNIQUE COLLATE NOCASE, consent INTEGER DEFAULT 1, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS pages(id INTEGER PRIMARY KEY, slug TEXT UNIQUE, title TEXT, content TEXT, seo_title TEXT, seo_desc TEXT, status TEXT DEFAULT 'published', system INTEGER DEFAULT 0, updated_at TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS page_revisions(id INTEGER PRIMARY KEY, page_id INTEGER, title TEXT, content TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS home_sections(id INTEGER PRIMARY KEY, type TEXT, sort INTEGER DEFAULT 0, visible INTEGER DEFAULT 1, title TEXT, subtitle TEXT, body TEXT, button_text TEXT, button_link TEXT, image TEXT, extra TEXT);
+CREATE TABLE IF NOT EXISTS blog_posts(id INTEGER PRIMARY KEY, slug TEXT UNIQUE, title TEXT, excerpt TEXT, content TEXT, image TEXT, author TEXT, category TEXT, tags TEXT, status TEXT DEFAULT 'published', published_at TEXT DEFAULT CURRENT_TIMESTAMP, seo_title TEXT, seo_desc TEXT);
+CREATE TABLE IF NOT EXISTS media(id INTEGER PRIMARY KEY, url TEXT, public_id TEXT, folder TEXT, alt TEXT, mime TEXT, size INTEGER, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS activity_log(id INTEGER PRIMARY KEY, user_id INTEGER, actor TEXT, action TEXT, detail TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS inventory_moves(id INTEGER PRIMARY KEY, product_id INTEGER, variant_id INTEGER, delta INTEGER, reason TEXT, ref TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS search_log(id INTEGER PRIMARY KEY, q TEXT, results INTEGER, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY, type TEXT, path TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
+`);
+
+// ---- passwordless / Google login + Shiprocket (added later; safe to re-run)
+db.exec(`CREATE TABLE IF NOT EXISTS login_tokens(id INTEGER PRIMARY KEY, kind TEXT, email TEXT, hash TEXT, expires_at INTEGER, attempts INTEGER DEFAULT 0, used INTEGER DEFAULT 0, ip TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE INDEX IF NOT EXISTS lt_email ON login_tokens(email, kind); CREATE INDEX IF NOT EXISTS lt_hash ON login_tokens(hash);`);
+for (const sql of ['ALTER TABLE users ADD COLUMN google_id TEXT', 'ALTER TABLE users ADD COLUMN avatar TEXT', 'ALTER TABLE orders ADD COLUMN sr_order_id TEXT', 'ALTER TABLE orders ADD COLUMN sr_shipment_id TEXT']) { try { db.exec(sql); } catch (e) { } }
+// Live-preview support: inside a preview request every `db.*` call goes to a private in-memory copy, so drafts never touch real data.
+const ctx = require('./ctx');
+module.exports = new Proxy(db, {
+  get(target, prop) {
+    if (prop === 'raw') return target;
+    const cur = (ctx.getStore() || {}).db || target; const v = cur[prop];
+    return typeof v === 'function' ? v.bind(cur) : v;
+  }
+});

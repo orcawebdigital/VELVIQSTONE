@@ -1,0 +1,10 @@
+<% const tag=p.soldOut?'Sold Out':(p.badge||(p.pct>=1?p.pct+'% OFF':'')); %>
+<article class="pcard" data-reveal data-edit="/admin/products/<%= p.id %>" data-edit-label="Product: <%= p.name %>">
+<a class="pimg" href="/product/<%= p.slug %>" tabindex="-1" aria-hidden="true"><img src="<%= M.img(p.img,520,'4:5') %>" alt="<%= p.alt %>" width="520" height="650" loading="lazy"><% if(p.img2){ %><img class="alt" src="<%= M.img(p.img2,520,'4:5') %>" alt="" width="520" height="650" loading="lazy"><% } %><% if(tag){ %><span class="tag <%= p.soldOut?'out':'' %>"><%= tag %></span><% } %></a>
+<button class="wish" data-wish="<%= p.id %>" aria-label="Add <%= p.name %> to wishlist"><svg class="ic"><use href="#i-heart"/></svg></button>
+<button class="qvb" data-qv="<%= p.slug %>">Quick view</button>
+<div class="pinfo"><span class="pcat"><%= p.subcategory||'Jewellery' %></span><h3><a href="/product/<%= p.slug %>"><%= p.name %></a></h3>
+<% if(p.reviews){ %><div class="rate"><svg class="ic st"><use href="#i-star"/></svg> <%= p.rating %> <small>(<%= p.reviews %>)</small></div><% } %>
+<div class="price"><b><%= U.rupees(p.price) %></b><% if(p.mrp>p.price){ %> <s><%= U.rupees(p.mrp) %></s> <em><%= p.pct %>% OFF</em><% } %></div>
+<% if(p.lowStock){ %><small class="low">Only <%= p.stock %> left</small><% } %>
+<% if(p.soldOut){ %><button class="btn sm" disabled>Sold out</button><% } else if(p.hasVariants){ %><a class="btn sm ghost" href="/product/<%= p.slug %>">Choose options</a><% } else { %><button class="btn sm" data-add="<%= p.id %>">Add to bag</button><% } %></div></article>

@@ -1,0 +1,2 @@
+<section class="phead sec-dark"><div class="container"><h1 class="h1 sm">My Reviews</h1></div></section>
+<section class="sec sec-light tight"><div class="container agrid"><%- include('nav') %><div><% if(!rs.length){ %><p class="muted">You haven’t reviewed anything yet. After a product is delivered, open it to leave a review.</p><% } %><% rs.forEach(r=>{ %><div class="box"><a href="/product/<%= r.slug %>"><b><%= r.pname %></b></a> · <%= r.rating %>★ · <span class="pill"><%= r.status %></span><p><%= r.body %></p></div><% }) %></div></div></section>

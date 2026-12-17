@@ -1,0 +1,6 @@
+<div class="vis">
+<div class="visbar"><label>Page <select id="vpage"><% groups.forEach(g=>{ %><optgroup label="<%= g[0] %>"><% g[1].forEach(o=>{ %><option value="<%= o[0] %>" <%= o[0]===start?'selected':'' %>><%= o[1] %></option><% }) %></optgroup><% }) %></select></label>
+<span class="pvdev vdev" role="group" aria-label="Screen size"><button type="button" data-dev="100%" class="on">Desktop</button><button type="button" data-dev="768px">Tablet</button><button type="button" data-dev="390px">Mobile</button></span>
+<button type="button" class="btn sm on" id="vmode">Click to edit: ON</button><a class="btn sm ghost" href="/admin/site">All editable parts</a></div>
+<p class="vishint"><b>How it works:</b> move the mouse over the page below. Whatever turns gold-dashed can be edited. <b>Tap it</b> and its editor opens (with a live preview next to it). Choose "Browse the site" to move around without editing.</p>
+<div class="visframe" id="vframe"><iframe id="vedit" data-tok="<%= tok %>" src="<%= src %>" title="Website"></iframe></div></div>

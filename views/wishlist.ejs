@@ -1,0 +1,2 @@
+<section class="phead sec-dark"><div class="container"><h1 class="h1 sm">Your Wishlist</h1></div></section>
+<section class="sec sec-light tight"><div class="container"><% if(!rows.length){ %><div class="empty"><h3>Your wishlist is empty</h3><p>Tap the heart on any piece you love and it will wait for you here.</p><a class="btn" href="/shop">Explore jewellery</a></div><% } else { %><div class="pgrid g3"><% rows.forEach(p=>{ %><%- include('partials/card',{p}) %><% }) %></div><% } %></div></section>

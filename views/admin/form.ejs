@@ -1,0 +1,15 @@
+<% const pvOn=typeof rkey!=='undefined'&&['home','pages','blog','categories','collections'].includes(rkey); %>
+<div class="split <%= pvOn?'has-pv':'' %>" <% if(pvOn){ %>data-pv-kind="res" data-pv-key="<%= rkey %>" data-pv-id="<%= row.id||0 %>"<% } %>><div class="split-form">
+<form class="card form" method="post" action="/admin/r/<%= rkey %>/save" enctype="multipart/form-data"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="id" value="<%= row.id||0 %>"><div class="fgrid">
+<% fields.forEach(f=>{ const [k,l,t,o]=f; const v=row[k]; const o2=o||{}; %>
+<% if(t==='checkbox'){ %><label class="chk w2" id="f-<%= k %>"><input type="checkbox" name="<%= k %>" value="1" <%= v?'checked':'' %>> <%= l %></label>
+<% } else { %><label id="f-<%= k %>" class="<%= ['textarea','html','image'].includes(t)?'w2':'' %>"><%= l %><% if(t==='select'){ %><select name="<%= k %>"><% (o2.options||[]).forEach(op=>{ const ov=Array.isArray(op)?op[0]:op, ol=Array.isArray(op)?op[1]:op; %><option value="<%= ov %>" <%= String(v??'')===String(ov)?'selected':'' %>><%= ol %></option><% }) %></select>
+<% } else if(t==='textarea'||t==='html'){ %><textarea name="<%= k %>" rows="<%= t==='html'?16:4 %>" <%= o2.req?'required':'' %>><%= v||'' %></textarea>
+<% } else if(t==='image'){ %><input name="<%= k %>" value="<%= v||'' %>" placeholder="Image URL (or upload below)"><input type="file" name="<%= k %>_file" accept="image/*"><% if(v){ %><img class="thumb" src="<%= M.img(v,200) %>" alt=""><% } %>
+<% } else if(t==='rupees'){ %><input type="number" step="0.01" min="0" name="<%= k %>" value="<%= v?(v/100):'' %>">
+<% } else if(t==='datetime'){ %><input type="datetime-local" name="<%= k %>" value="<%= v?utcToIst(v):'' %>">
+<% } else if(t==='number'){ %><input type="number" step="any" name="<%= k %>" value="<%= v??'' %>">
+<% } else { %><input name="<%= k %>" value="<%= v??'' %>" <%= o2.req?'required':'' %>><% } %></label><% } %><% }) %></div>
+<div class="bar"><button class="btn">Save</button><a class="btn ghost" href="/admin/r/<%= rkey %>">Cancel</a></div></form>
+<% if(typeof revisions!=='undefined'&&revisions.length){ %><div class="card"><h3>Revision history</h3><% revisions.forEach(r=>{ %><form method="post" action="/admin/r/pages/<%= row.id %>/restore/<%= r.id %>" class="inl"><input type="hidden" name="_csrf" value="<%= csrf %>"><%= r.created_at %> UTC <button class="btn sm ghost">Restore</button></form><% }) %></div><% } %>
+</div><% if(pvOn){ %><%- include('_preview') %><% } %></div>
