@@ -1,0 +1,36 @@
+<style>
+.vs-page-group{background:#fff;border:1px solid #e5dfd4;border-radius:15px;margin:18px 0;overflow:hidden}
+.vs-page-group h3{padding:16px;margin:0;background:#f8f6f1;font-size:16px}
+.vs-page-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:14px 16px;border-top:1px solid #eeeae2}
+.vs-page-row .vs-name{flex:1 1 180px;overflow-wrap:anywhere}
+.vs-page-row small{display:block;color:#606575;margin-top:3px}
+.vs-page-row .tools{display:flex;align-items:center;gap:14px;flex-wrap:wrap;font-size:14px}
+.vs-page-row form{margin:0}
+.vs-switch{display:inline-flex;gap:7px;align-items:center;justify-content:center;border:0;border-radius:30px;padding:9px 13px;min-width:82px;min-height:42px;cursor:pointer;font-weight:700;color:#494e59;background:#e9ebf0}
+.vs-switch[aria-checked=true]{background:#dff5e8;color:#0c653f}
+.vs-switch span{display:inline-flex;background:#7d8290;width:29px;border-radius:13px;padding:3px}
+.vs-switch span:before{content:'';background:white;width:12px;height:12px;border-radius:50%}
+.vs-switch[aria-checked=true] span{background:#137549;justify-content:flex-end}
+.vs-page-row .tools a{color:#182d63;text-decoration:underline}
+</style>
+<div class="bar"><a class="btn" href="/admin/r/pages/new">+ Add page</a></div>
+<p>Switch a page off to hide its links and block its public URL. Switch it back on to restore it. Existing content stays saved.</p>
+<p class="muted">Turning off Collections or Journal also hides its detail pages. Review checkout and signup before hiding store policies.</p>
+<% for(const group of [{name:'Pages & policies',items:pages},{name:'Store pages',items:storePages}]) { %>
+<section class="vs-page-group"><h3><%= group.name %></h3>
+<% for(const item of group.items) { const on=item.id ? item.status==='published' : item.enabled; const url=item.url||'/pages/'+item.slug; %>
+<div class="vs-page-row">
+  <div class="vs-name"><strong><%= item.title %></strong><small><%= url %></small></div>
+  <div class="tools">
+    <% if(item.id){ %><a href="/admin/r/pages/<%= item.id %>">Edit</a><% } %>
+    <% if(on){ %><a href="<%= url %>" target="_blank" rel="noopener">View</a><% } %>
+    <% if(item.id && !item.system){ %><form method="post" action="/admin/r/pages/<%= item.id %>/delete" onsubmit="return confirm('Delete this page permanently?')"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="link danger">Delete</button></form><% } %>
+    <form action="/admin/page-visibility" method="post">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <input type="hidden" name="target" value="<%= item.id || url %>">
+      <input type="hidden" name="state" value="<%= on?'off':'on' %>">
+      <button class="vs-switch" type="submit" role="switch" aria-label="<%= item.title %> visibility" aria-checked="<%= on?'true':'false' %>"><span aria-hidden="true"></span><%= on?'ON':'OFF' %></button>
+    </form>
+  </div>
+</div>
+<% } %></section><% } %>

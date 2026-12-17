@@ -1,5 +1,7 @@
 const express = require('express'), router = express.Router();
 const db = require('../lib/db'), S = require('../lib/settings'), U = require('../lib/util'), M = require('../lib/media'), Shop = require('../lib/shop');
+const visibility = require('../lib/page-visibility');
+router.use(visibility.middleware);
 const PER = 12;
 const A = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 // ---------- product queries ----------
@@ -53,7 +55,7 @@ router.get('/', (req, res) => {
     if (s.type === 'shoplook') { s.items = Shop.decorate(db.prepare(`SELECT p.* FROM products p WHERE ${Shop.live} AND p.slug IN (${(ex.slugs || ['_']).map(() => '?').join(',')})`).all(...(ex.slugs || ['_']))); s.hot = (ex.hotspots || []).map(h => ({ ...h, p: db.prepare('SELECT name,slug,price FROM products WHERE slug=?').get(h.slug) })).filter(h => h.p); }
     if (s.type === 'reviews') { s.items = db.prepare("SELECT r.*, p.name pname, p.slug pslug FROM reviews r JOIN products p ON p.id=r.product_id WHERE r.status='approved' ORDER BY r.id DESC LIMIT 6").all().map(r => ({ ...r, imgs: JSON.parse(r.images || '[]') })); if (!s.items.length) s.hidden = true; }
     if (s.type === 'social') s.items = db.prepare(`SELECT pi.url, pi.alt, p.slug FROM product_images pi JOIN products p ON p.id=pi.product_id WHERE ${Shop.live} AND pi.sort=0 ORDER BY p.id DESC LIMIT 6`).all();
-    return s; }).filter(s => !s.hidden);
+    return s; }).filter(s => !s.hidden && visibility.sectionOn(s,res.locals.pageOn));
   const heroes = secs.filter(s => s.type === 'hero'); const firstHero = secs.findIndex(s => s.type === 'hero');
   const ordered = secs.filter((s, i) => s.type !== 'hero' || i === firstHero);
   res.page('home', { secs: ordered, heroes, seo: { title: S('seo_title'), desc: S('seo_desc'), image: heroes[0]?.image, home: true } });
@@ -88,7 +90,7 @@ router.get('/search', (req, res) => { const q = String(req.query.q || '').trim()
   res.page('search', { q, rows, trending, fallback, seo: { title: q ? `Search: ${q} | VELVIQSTONE` : 'Search | VELVIQSTONE', noindex: true } }); });
 router.get('/api/search', (req, res) => { const q = String(req.query.q || '').trim().slice(0, 60); if (q.length < 2) return res.json({ products: [], cats: [] }); const rows = searchProducts(q, 6);
   const cats = db.prepare("SELECT name, slug FROM categories WHERE active=1 AND name LIKE ? LIMIT 3").all('%' + q + '%').map(c => ({ name: c.name, href: '/category/' + c.slug })).concat(db.prepare("SELECT name, slug FROM collections WHERE active=1 AND name LIKE ? LIMIT 3").all('%' + q + '%').map(c => ({ name: c.name, href: '/collections/' + c.slug })));
-  res.json({ products: rows.map(p => ({ name: p.name, href: '/product/' + p.slug, price: U.rupees(p.price), img: M.img(db.prepare('SELECT url FROM product_images WHERE product_id=? ORDER BY sort LIMIT 1').get(p.id)?.url, 120) })), cats }); });
+  res.json({ products: rows.map(p => ({ name: p.name, href: '/product/' + p.slug, price: U.rupees(p.price), img: M.img(db.prepare('SELECT url FROM product_images WHERE product_id=? ORDER BY sort LIMIT 1').get(p.id)?.url, 120) })), cats:cats.filter(c=>res.locals.pageOn(c.href)) }); });
 // ---------- product ----------
 const isStaff = u => u && u.role !== 'customer';
 router.get('/product/:slug', (req, res, next) => {
@@ -173,7 +175,7 @@ router.get('/robots.txt', (req, res) => res.type('text/plain').send(`User-agent:
 router.get('/sitemap.xml', (req, res) => { const b = res.locals.baseUrl; const u = ['/', '/shop', '/new-arrivals', '/best-sellers', '/trending', '/offers', '/collections', '/gift-guide', '/occasions', '/blog', '/grievance'];
   db.prepare("SELECT slug FROM categories WHERE active=1").all().forEach(c => u.push('/category/' + c.slug)); db.prepare("SELECT slug FROM collections WHERE active=1").all().forEach(c => u.push('/collections/' + c.slug));
   db.prepare(`SELECT slug FROM products p WHERE ${Shop.live}`).all().forEach(c => u.push('/product/' + c.slug)); db.prepare("SELECT slug FROM pages WHERE status='published' AND slug!='gift-guide'").all().forEach(c => u.push('/pages/' + c.slug)); db.prepare("SELECT slug FROM blog_posts WHERE status='published'").all().forEach(c => u.push('/blog/' + c.slug));
-  res.type('application/xml').send(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${u.map(x => `<url><loc>${b}${x}</loc></url>`).join('')}</urlset>`); });
+  res.type('application/xml').send(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${u.filter(res.locals.pageOn).map(x => `<url><loc>${b}${x}</loc></url>`).join('')}</urlset>`); });
 router.get('/feed/products.xml', (req, res) => { const b = res.locals.baseUrl; const rows = Shop.decorate(db.prepare(`SELECT p.* FROM products p WHERE ${Shop.live}`).all()); res.type('application/xml').send(`<?xml version="1.0"?><rss version="2.0" xmlns:g="http://base.google.com/ns/1.0"><channel><title>${U.esc(S('brand_name'))}</title><link>${b}</link>${rows.map(p => `<item><g:id>${U.esc(p.sku)}</g:id><title>${U.esc(p.name)}</title><description>${U.esc(p.short_desc || p.name)}</description><link>${b}/product/${p.slug}</link><g:image_link>${U.esc(p.img?.startsWith('http') ? p.img : b + p.img)}</g:image_link><g:availability>${p.soldOut ? 'out of stock' : 'in stock'}</g:availability><g:price>${(p.mrp / 100).toFixed(2)} INR</g:price><g:sale_price>${(p.price / 100).toFixed(2)} INR</g:sale_price><g:brand>${U.esc(S('brand_name'))}</g:brand><g:condition>new</g:condition></item>`).join('')}</channel></rss>`); });
 router.get('/manifest.webmanifest', (req, res) => res.json({ name: S('brand_name'), short_name: S('brand_name'), start_url: '/', display: 'standalone', background_color: S('c_ivory'), theme_color: S('c_navy'), icons: [{ src: '/brand/icon-192.png', sizes: '192x192', type: 'image/png' }, { src: '/brand/favicon-512.png', sizes: '512x512', type: 'image/png' }] }));
 module.exports = router; module.exports.find = find; module.exports.filters = filters;

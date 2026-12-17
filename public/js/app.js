@@ -5,6 +5,21 @@
   function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : s; return d.innerHTML; }
   function api(url, data, method) { return fetch(url, { method: method || (data ? 'POST' : 'GET'), headers: { 'Content-Type': 'application/json', 'x-csrf-token': csrf }, body: data ? JSON.stringify(data) : undefined, credentials: 'same-origin' }).then(function (r) { return r.json().then(function (j) { j._ok = r.ok; return j; }); }); }
   var tt; function toast(m, err) { var t = $('#toast'); t.textContent = m; t.className = 'toast show' + (err ? ' err' : ''); clearTimeout(tt); tt = setTimeout(function () { t.className = 'toast'; }, 3200); }
+  /* Keep support away from the sticky checkout controls. */
+  const edge=$('.wa-edge');
+  if(edge){
+    const toggle=$('.wa-toggle',edge), chat=$('#wa-chat',edge);
+    function setChat(show){
+      chat.hidden=!show;
+      toggle.setAttribute('aria-expanded',String(show));
+      toggle.setAttribute('aria-label',show?'Hide WhatsApp chat':'Show WhatsApp chat');
+    }
+    toggle.addEventListener('click',()=>setChat(chat.hidden));
+    document.addEventListener('click',e=>{if(!edge.contains(e.target)||chat.contains(e.target))setChat(false)});
+    document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!chat.hidden){setChat(false);toggle.focus()}});
+    document.addEventListener('focusin',e=>{if(!edge.contains(e.target))setChat(false)});
+    window.addEventListener('scroll',()=>{if(!chat.hidden)setChat(false)},{passive:true});
+  }
   /* ---- drawers ---- */
   var openEl = null;
   function openD(el, focus) { closeAll(); el.classList.add('open'); el.setAttribute('aria-hidden', 'false'); body.classList.add('lock'); openEl = el; if (focus) setTimeout(function () { focus.focus(); }, 300); }

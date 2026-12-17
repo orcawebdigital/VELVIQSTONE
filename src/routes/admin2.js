@@ -13,6 +13,7 @@ const RES = {
 };
 const cfg = (req, res, next) => { const c = RES[req.params.res]; if (!c) return next('route'); req.cfg = c; req.fields = c.fields(); res.locals.cfg = c; res.locals.rkey = req.params.res; next(); };
 router.use('/r/:res', cfg, (req, res, next) => require('./admin').can(req.user, req.cfg.perm) ? next() : res.status(403).admin('msg', { title: 'Not allowed', msg: 'Your role does not have access to this section.' }));
+require('../lib/page-visibility').mount(router,guard);
 router.get('/r/:res', (req, res) => { const rows = db.prepare(`SELECT * FROM ${req.cfg.table} ORDER BY ${req.cfg.order || 'id'}`).all(); res.admin('list', { title: req.cfg.title, rows }); });
 router.get('/r/:res/new', (req, res) => res.admin('form', { title: 'New · ' + req.cfg.title, row: { id: 0, active: 1, visible: 1, status: req.params.res === 'coupons' ? '' : 'published', sort: 100, type: 'percent', extra: '{}' }, fields: req.fields }));
 router.get('/r/:res/:id', (req, res, next) => { const row = db.prepare(`SELECT * FROM ${req.cfg.table} WHERE id=?`).get(req.params.id); if (!row) return next(); res.admin('form', { title: 'Edit · ' + req.cfg.title, row, fields: req.fields, revisions: req.params.res === 'pages' ? db.prepare('SELECT id,created_at FROM page_revisions WHERE page_id=? ORDER BY id DESC LIMIT 10').all(row.id) : [] }); });
