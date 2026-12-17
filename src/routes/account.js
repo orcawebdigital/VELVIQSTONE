@@ -16,35 +16,8 @@ router.post('/login', async (req, res) => {
   const next = req.session.next; await loginUser(req, res, u); res.redirect(next && next.startsWith('/') ? next : '/account');
 });
 
-// ---------- passwordless sign-in: email OTP, email link, Google
-const okEmail = e => /^\S+@\S+\.\S+$/.test(e) && e.length <= 120;
+// Google sign-in
 const done = async (req, res, r) => { if (r.error) { res.flash('err', r.error); return res.redirect('/account/login'); } const next = req.session.next; await loginUser(req, res, r.user); res.flash('ok', r.created ? 'Welcome to VELVIQSTONE! Your account is ready.' : 'Signed in. Welcome back!'); res.redirect(next && next.startsWith('/') ? next : '/account'); };
-router.post('/otp/send', async (req, res) => {
-  if (!Auth.methods().otp) return res.redirect('/account/login');
-  const email = String(req.body.email || req.session.otpEmail || '').trim().toLowerCase();
-  if (!okEmail(email)) { res.flash('err', 'Please enter a valid email address.'); return res.redirect('/account/login'); }
-  if (!Auth.allowed(email, req.ip)) { res.flash('err', 'Too many sign-in requests. Please wait an hour and try again.'); return res.redirect('/account/login'); }
-  const { value, mins } = Auth.issue('otp', email, req.ip);
-  await U.mail(email, `Your ${S('brand_name')} sign-in code: ${value}`, `<div style="font-family:Arial,sans-serif;max-width:480px"><h2 style="margin:0 0 8px">Your sign-in code</h2><p style="font-size:34px;letter-spacing:10px;font-weight:700;margin:12px 0">${value}</p><p>Enter this code on the ${S('brand_name')} sign-in page. It works for ${mins} minutes and only once.</p><p style="color:#777">If you did not ask for this, you can ignore this email.</p></div>`);
-  req.session.otpEmail = email; res.flash('ok', 'We sent a 6-digit code to ' + email + '.'); res.redirect('/account/otp');
-});
-router.get('/otp', (req, res) => { if (!req.session.otpEmail) return res.redirect('/account/login'); res.page('account/otp', { email: req.session.otpEmail, seo: { title: 'Enter your code | VELVIQSTONE', noindex: true } }); });
-router.post('/otp/verify', async (req, res) => {
-  const email = req.session.otpEmail; if (!email) return res.redirect('/account/login');
-  if (!Auth.verifyOtp(email, req.body.code)) { res.flash('err', 'That code is not correct or has expired.'); return res.redirect('/account/otp'); }
-  delete req.session.otpEmail; await done(req, res, Auth.userFor(email));
-});
-router.post('/magic/send', async (req, res) => {
-  if (!Auth.methods().magic) return res.redirect('/account/login');
-  const email = String(req.body.email || '').trim().toLowerCase();
-  if (!okEmail(email)) { res.flash('err', 'Please enter a valid email address.'); return res.redirect('/account/login'); }
-  if (!Auth.allowed(email, req.ip)) { res.flash('err', 'Too many sign-in requests. Please wait an hour and try again.'); return res.redirect('/account/login'); }
-  const { value, mins } = Auth.issue('magic', email, req.ip), link = `${res.locals.baseUrl}/account/magic/${value}`;
-  await U.mail(email, `Your ${S('brand_name')} sign-in link`, `<div style="font-family:Arial,sans-serif;max-width:480px"><h2>Sign in to ${S('brand_name')}</h2><p><a href="${link}" style="display:inline-block;background:#d4a63a;color:#1a1405;padding:12px 22px;border-radius:8px;text-decoration:none;font-weight:700">Sign in</a></p><p>This link works for ${mins} minutes and only once. If the button does not work, copy this address into your browser:<br>${link}</p><p style="color:#777">If you did not ask for this, you can ignore this email.</p></div>`);
-  res.flash('ok', 'We emailed a sign-in link to ' + email + '. Open it on this device.'); res.redirect('/account/login');
-});
-router.get('/magic/:t', (req, res) => { if (!Auth.peekMagic(req.params.t)) { res.flash('err', 'This sign-in link has expired or was already used.'); return res.redirect('/account/login'); } res.page('account/magic', { t: req.params.t, seo: { title: 'Confirm sign-in | VELVIQSTONE', noindex: true } }); });
-router.post('/magic/:t', async (req, res) => { const email = Auth.consumeMagic(req.params.t); if (!email) { res.flash('err', 'This sign-in link has expired or was already used.'); return res.redirect('/account/login'); } await done(req, res, Auth.userFor(email)); });
 const gRedirect = res => `${res.locals.baseUrl}/account/google/callback`;
 router.get('/google', (req, res) => {
   if (!Auth.methods().google) { res.flash('err', 'Google sign-in is not available right now.'); return res.redirect('/account/login'); }
@@ -62,21 +35,22 @@ router.post('/register', async (req, res) => {
   const b = req.body, email = String(b.email || '').trim().toLowerCase();
   const err = !b.name ? 'Please enter your name.' : !/^\S+@\S+\.\S+$/.test(email) ? 'Please enter a valid email.' : String(b.password || '').length < 8 ? 'Password must be at least 8 characters.' : b.password !== b.password2 ? 'Passwords do not match.' : !b.terms ? 'Please accept the Terms & Privacy Policy.' : db.prepare('SELECT 1 FROM users WHERE email=?').get(email) ? 'An account with this email already exists. Please sign in.' : '';
   if (err) { res.flash('err', err); return res.redirect('/account/register'); }
-  const token = U.token(20), smtp = U.smtpOn();
-  const id = db.prepare('INSERT INTO users(name,email,phone,password_hash,verified,verify_token,marketing) VALUES(?,?,?,?,?,?,?)').run(b.name.trim().slice(0, 80), email, String(b.phone || '').slice(0, 20), bcrypt.hashSync(b.password, 11), smtp ? 0 : 1, smtp ? token : null, b.marketing ? 1 : 0).lastInsertRowid;
+  // No signup challenge. A supplied email is not proof of mailbox ownership.
+  const id = db.prepare('INSERT INTO users(name,email,phone,password_hash,verified,marketing) VALUES(?,?,?,?,0,?)')
+    .run(b.name.trim().slice(0,80),email,String(b.phone || '').slice(0,20),bcrypt.hashSync(b.password,11),b.marketing ? 1 : 0).lastInsertRowid;
   if (b.marketing) db.prepare('INSERT OR IGNORE INTO subscribers(email) VALUES(?)').run(email);
-  if (smtp) U.mail(email, 'Verify your VELVIQSTONE account', `<p>Welcome to VELVIQSTONE! <a href="${res.locals.baseUrl}/account/verify/${token}">Verify your email</a>.</p>`);
-  await loginUser(req, res, db.prepare('SELECT * FROM users WHERE id=?').get(id)); res.flash('ok', smtp ? 'Welcome to VELVIQSTONE! Please check your email to verify your account.' : 'Welcome to VELVIQSTONE! Your account is ready.'); res.redirect('/account');
+  await loginUser(req,res,db.prepare('SELECT * FROM users WHERE id=?').get(id));
+  res.flash('ok','Welcome to VELVIQSTONE! Your account is ready.');
+  res.redirect('/account');
 });
-router.get('/verify/:t', (req, res) => { const u = db.prepare('SELECT id FROM users WHERE verify_token=?').get(req.params.t); if (u) { db.prepare('UPDATE users SET verified=1, verify_token=NULL WHERE id=?').run(u.id); res.flash('ok', 'Email verified. Thank you!'); } else res.flash('err', 'This verification link is invalid or already used.'); res.redirect('/account'); });
 router.post('/logout', (req, res) => req.session.destroy(() => res.redirect('/')));
 router.get('/forgot', (req, res) => res.page('account/forgot', { seo: { title: 'Forgot password | VELVIQSTONE', noindex: true } }));
 router.post('/forgot', (req, res) => { const u = db.prepare("SELECT * FROM users WHERE email=? AND role='customer'").get(String(req.body.email || '').trim());
   if (u) { const t = U.token(20); db.prepare('UPDATE users SET reset_token=?, reset_expires=? WHERE id=?').run(t, Date.now() + 3600e3, u.id); const link = `${res.locals.baseUrl}/account/reset/${t}`; if (!U.mail(u.email, 'Reset your VELVIQSTONE password', `<p><a href="${link}">Reset your password</a> (valid for 1 hour).</p>`) || !U.smtpOn()) console.log('[password reset link]', link); }
   res.flash('ok', 'If an account exists for that email, a reset link has been sent.'); res.redirect('/account/login'); });
-router.get('/reset/:t', (req, res) => { const u = db.prepare('SELECT id FROM users WHERE reset_token=? AND reset_expires>?').get(req.params.t, Date.now()); if (!u) { res.flash('err', 'This reset link is invalid or has expired.'); return res.redirect('/account/forgot'); } res.page('account/reset', { t: req.params.t, seo: { noindex: true, title: 'Reset password' } }); });
-router.post('/reset/:t', (req, res) => { const u = db.prepare('SELECT id FROM users WHERE reset_token=? AND reset_expires>?').get(req.params.t, Date.now()); if (!u || String(req.body.password || '').length < 8 || req.body.password !== req.body.password2) { res.flash('err', 'Passwords must match and be at least 8 characters, and the link must still be valid.'); return res.redirect('/account/reset/' + req.params.t); }
-  db.prepare('UPDATE users SET password_hash=?, reset_token=NULL, reset_expires=NULL WHERE id=?').run(bcrypt.hashSync(req.body.password, 11), u.id); db.prepare("DELETE FROM sessions WHERE sess LIKE ?").run(`%"uid":${u.id}%`); res.flash('ok', 'Password updated. Please sign in.'); res.redirect('/account/login'); });
+router.get('/reset/:t', (req, res) => { const u = db.prepare('SELECT id FROM users WHERE role=\'customer\' AND status=\'active\' AND reset_token=? AND reset_expires>?').get(req.params.t, Date.now()); if (!u) { res.flash('err', 'This reset link is invalid or has expired.'); return res.redirect('/account/forgot'); } res.page('account/reset', { t: req.params.t, seo: { noindex: true, title: 'Reset password' } }); });
+router.post('/reset/:t', (req, res) => { const u = db.prepare('SELECT id FROM users WHERE role=\'customer\' AND status=\'active\' AND reset_token=? AND reset_expires>?').get(req.params.t, Date.now()); if (!u || String(req.body.password || '').length < 8 || req.body.password !== req.body.password2) { res.flash('err', 'Passwords must match and be at least 8 characters, and the link must still be valid.'); return res.redirect('/account/reset/' + req.params.t); }
+  db.prepare('UPDATE users SET password_hash=?, verified=1, verify_token=NULL, reset_token=NULL, reset_expires=NULL WHERE id=?').run(bcrypt.hashSync(req.body.password, 11), u.id); db.prepare("DELETE FROM sessions WHERE json_valid(sess) AND json_extract(sess,'$.uid')=?").run(u.id); res.flash('ok', 'Password updated. Please sign in.'); res.redirect('/account/login'); });
 router.use(need);
 const orders = u => db.prepare('SELECT * FROM orders WHERE user_id=? ORDER BY id DESC').all(u.id);
 router.get('/', (req, res) => { const os = orders(req.user); res.page('account/index', { os: os.slice(0, 3), n: os.length, wish: db.prepare('SELECT COUNT(*) n FROM wishlist WHERE user_id=?').get(req.user.id).n, seo: { title: 'My Account | VELVIQSTONE', noindex: true } }); });
