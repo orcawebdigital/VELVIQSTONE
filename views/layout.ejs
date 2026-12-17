@@ -60,7 +60,14 @@ const ann=S.lines('announcements'); const fh=S('font_head'), fb=S('font_body');
 <aside class="drawer" id="drawer-cart" aria-label="Shopping bag" aria-hidden="true"><div class="drawer-h"><h3>Your Bag</h3><button class="ico" data-close aria-label="Close"><svg class="ic"><use href="#i-close"/></svg></button></div><div id="drawer-body"></div></aside>
 <aside class="drawer left" id="drawer-menu" aria-label="Menu" aria-hidden="true"><div class="drawer-h"><img src="<%= S('logo_url') %>" alt="<%= brand %>" height="34"><button class="ico" data-close aria-label="Close"><svg class="ic"><use href="#i-close"/></svg></button></div><nav class="mnav"><% navItems.forEach(n=>{ %><a href="<%= n.url %>"><%= n.label %></a><% }) %><a href="<%= user?'/account':'/account/login' %>"><%= user?'My Account':'Sign in / Register' %></a><a href="/wishlist">Wishlist</a><a href="/track-order">Track order</a></nav>
 <div class="msoc"><% socials.filter(s=>s[1]).forEach(s=>{ %><a href="<%= s[1] %>" target="_blank" rel="noopener" aria-label="<%= s[0] %>"><svg class="ic"><use href="#i-<%= s[0] %>"/></svg></a><% }) %><a href="<%= U.waLink(S('wa_support_msg')) %>" target="_blank" rel="noopener" aria-label="WhatsApp"><svg class="ic"><use href="#i-whatsapp"/></svg></a></div></aside>
-<div class="searchbox" id="searchbox" aria-hidden="true"><div class="container"><form action="/search" role="search"><svg class="ic"><use href="#i-search"/></svg><input type="search" name="q" id="sq" placeholder="Search earrings, necklaces, jhumkas, SKU…" autocomplete="off" aria-label="Search"><button type="button" class="ico" data-close aria-label="Close"><svg class="ic"><use href="#i-close"/></svg></button></form><div id="sres" class="sres"></div></div></div>
+<div class="searchbox" id="searchbox" role="dialog" aria-modal="true" aria-label="Search jewellery" aria-hidden="true">
+  <form action="/search" role="search">
+    <button class="ico" type="submit" aria-label="Search"><svg class="ic"><use href="#i-search"/></svg></button>
+    <input type="search" name="q" id="sq" placeholder="Search jewellery" autocomplete="off" maxlength="60" enterkeyhint="search" aria-label="Search jewellery" aria-controls="sres">
+    <button type="button" class="ico" data-close aria-label="Close search"><svg class="ic"><use href="#i-close"/></svg></button>
+  </form>
+  <div id="sres" class="sres" aria-live="polite"></div>
+</div>
 <% if(flash){ %><div class="flash <%= flash.type %>" role="status"><%= flash.msg %></div><% } %>
 <main id="main"><%- body %></main>
 <footer class="ftr" data-edit="/admin/settings/general" data-edit-label="Footer and contact details"><div class="container"><div class="ftr-top"><div class="ftr-brand"><a href="/" class="chip-logo"><img src="<%= S('logo_url') %>" alt="<%= brand %>" height="40"></a><p><%= S('tagline') %> Artificial &amp; fashion jewellery for everyday style and special occasions.</p>

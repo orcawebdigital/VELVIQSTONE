@@ -1,6 +1,13 @@
 <% const tag=p.soldOut?'Sold Out':(p.badge||(p.pct>=1?p.pct+'% OFF':'')); %>
 <article class="pcard" data-reveal data-edit="/admin/products/<%= p.id %>" data-edit-label="Product: <%= p.name %>">
-<a class="pimg" href="/product/<%= p.slug %>" tabindex="-1" aria-hidden="true"><img src="<%= M.img(p.img,520,'4:5') %>" alt="<%= p.alt %>" width="520" height="650" loading="lazy"><% if(p.img2){ %><img class="alt" src="<%= M.img(p.img2,520,'4:5') %>" alt="" width="520" height="650" loading="lazy"><% } %><% if(tag){ %><span class="tag <%= p.soldOut?'out':'' %>"><%= tag %></span><% } %></a>
+<div class="pimg" data-photos>
+  <a class="photo-track" data-track href="/product/<%= p.slug %>" aria-label="View <%= p.name %>">
+    <% const photos = p.images && p.images.length ? p.images : [p.img,p.img2].filter(Boolean).map(url=>({url})); if(!photos.length)photos.push({url:'/brand/monogram.png'}); photos.forEach((im,i)=>{ %>
+      <img src="<%= M.img(im.url,520,'4:5') %>" alt="<%= im.alt || p.alt || p.name %>" width="520" height="650" loading="lazy" draggable="false">
+    <% }) %>
+  </a>
+  <% if(tag){ %><span class="tag <%= p.soldOut?'out':'' %>"><%= tag %></span><% } %>
+</div>
 <button class="wish" data-wish="<%= p.id %>" aria-label="Add <%= p.name %> to wishlist"><svg class="ic"><use href="#i-heart"/></svg></button>
 <button class="qvb" data-qv="<%= p.slug %>">Quick view</button>
 <div class="pinfo"><span class="pcat"><%= p.subcategory||'Jewellery' %></span><h3><a href="/product/<%= p.slug %>"><%= p.name %></a></h3>
