@@ -17,6 +17,7 @@ app.use(helmet({
   crossOriginEmbedderPolicy: false, crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' }, hsts: prod }));
 app.use(compression());
 app.use('/webhooks/razorpay', express.raw({ type: '*/*', limit: '1mb' }), require('./routes/webhook'));
+require('./routes/nimbus-hook').mount(app,express,rateLimit);
 app.use('/webhooks/shiprocket', require('./routes/shiprocket-webhook'));
 app.use(express.urlencoded({ extended: true, limit: '1mb' })); app.use(express.json({ limit: '1mb' }));
 app.use('/vendor/chart.js', express.static(path.join(__dirname, '../node_modules/chart.js/dist/chart.umd.js')));

@@ -16,7 +16,7 @@ router.post('/', A(async (req, res) => {
   if (!['cod','whatsapp','razorpay'].includes(method) || !m[method]) return back('Please choose an available payment option.');
   if (!req.user && S('guest_checkout') !== '1') return res.redirect('/account/login');
   const need = ['name', 'email', 'phone', 'line1', 'city', 'state', 'pincode']; for (const k of need) if (!String(b[k] || '').trim()) return back('Please fill in all required fields.');
-  if (!/^\S+@\S+\.\S+$/.test(b.email)) return back('Please enter a valid email address.');
+  if (typeof b.email!=='string'||b.email.length>254||!/^[^\s,;<>@]+@[^\s,;<>@]+\.[^\s,;<>@]+$/.test(b.email.trim())) return back('Please enter a valid email address.');
   if (!/^[6-9]\d{9}$/.test(String(b.phone).replace(/\D/g, '').slice(-10))) return back('Please enter a valid 10-digit Indian mobile number.');
   if (!/^[1-9]\d{5}$/.test(String(b.pincode).trim())) return back('Please enter a valid 6-digit PIN code.');
   if (!U.states.includes(b.state)) return back('Please select your state.');
@@ -27,12 +27,12 @@ router.post('/', A(async (req, res) => {
   if (b.marketing) db.prepare('INSERT OR IGNORE INTO subscribers(email) VALUES(?)').run(f.email);
   if (b.save_address && req.user) db.prepare('INSERT INTO addresses(user_id,label,name,phone,line1,line2,landmark,city,state,pincode,is_default) VALUES(?,?,?,?,?,?,?,?,?,?,?)').run(req.user.id, 'Home', f.name, f.phone, f.address.line1, f.address.line2, f.address.landmark, f.address.city, f.address.state, f.address.pincode, db.prepare('SELECT COUNT(*) n FROM addresses WHERE user_id=?').get(req.user.id).n ? 0 : 1);
   req.session.orders = [...(req.session.orders || []), order.ref]; req.session.cart = []; delete req.session.coupon; delete req.session.form; if (req.user) db.prepare('UPDATE users SET cart_json=? WHERE id=?').run('[]', req.user.id);
-  U.mail(S('email'), `New order ${order.ref}`, `<p>New ${method} order ${order.ref} for ${U.rupees(order.total)} from ${U.esc(f.name)} (${U.esc(f.phone)}).</p>`);
+
   if (method === 'razorpay') {
     try { const ro = await R.createOrder(order.total, order.ref, { order_ref: order.ref }); db.prepare('UPDATE orders SET rzp_order_id=? WHERE id=?').run(ro.id, order.id); return res.redirect('/checkout/pay/' + order.ref); }
     catch (e) { Shop.setStatus(order.id, 'cancelled', 'Could not start online payment: ' + e.message, 'system'); return back('We could not start the online payment. Please try again or choose another option.'); }
   }
-  U.mail(f.email, `Order received: ${order.ref}`, `<p>Hi ${U.esc(f.name)}, we have received your order <b>${order.ref}</b> (${U.rupees(order.total)}). ${method === 'whatsapp' ? 'Please send your order on WhatsApp so we can confirm it.' : 'We will confirm it shortly.'}</p>`);
+
   res.redirect(method === 'whatsapp' ? '/checkout/whatsapp/' + order.ref : '/order-success?ref=' + order.ref);
 }));
 router.get('/whatsapp/:ref', (req, res, next) => { const o = db.prepare('SELECT * FROM orders WHERE ref=?').get(req.params.ref); if (!mine(req, o)) return next(); const text = Shop.waMessage(o); res.page('whatsapp-order', { o, text, link: U.waLink(text), seo: { title: 'Send your order on WhatsApp | VELVIQSTONE', noindex: true } }); });

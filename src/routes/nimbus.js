@@ -3,7 +3,9 @@ const NP=require('../lib/nimbus'),db=require('../lib/db'),S=require('../lib/sett
 const timer=setInterval(()=>NP.poll().catch(()=>console.warn('NimbusPost sync unavailable')),300000);
 timer.unref();
 router.post('/nimbus/test',guard('settings'),A(async(req,res)=>{
-  try{await NP.login(true);await NP.couriers();back(req,res,'ok','NimbusPost connected.');}
+  try{await NP.login(true);const list=await NP.couriers();
+    if(!list.length)throw Error('No enabled couriers returned. Check account permissions.');
+    back(req,res,'ok','Courier list verified ('+list.length+'). Booking and tracking need a real shipment.');}
   catch(e){back(req,res,'err',e.message)}
 }));
 router.post('/orders/:id/nimbus/:action',guard('orders'),A(async(req,res)=>{

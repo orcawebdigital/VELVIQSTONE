@@ -1,3 +1,26 @@
 <section class="phead sec-dark"><div class="container"><h1 class="h1 sm">Track Your Order</h1></div></section>
-<section class="sec sec-light tight"><div class="container narrow"><form method="post" class="box tform"><input type="hidden" name="_csrf" value="<%= csrf %>"><label>Order reference<input name="ref" value="<%= ref %>" placeholder="VS-240101-ABC123" required></label><label>Phone number or email used on the order<input name="who" required></label><button class="btn dk track-action"><svg class="ic"><use href="#i-truck"/></svg>Track order</button><% if(err){ %><p class="err"><%= err %></p><% } %></form>
+<section class="sec sec-light tight"><div class="container narrow"><form method="post" class="box tform"><input type="hidden" name="_csrf" value="<%= csrf %>"><p class="muted sm">Ordered as a guest? No login needed. Enter your order reference and the phone number or email you used at checkout.</p><label>Order reference<input name="ref" value="<%= ref %>" placeholder="VS-240101-ABC123" required></label><label>Phone number or email used on the order<input name="who" required></label><button class="btn dk track-action"><svg class="ic"><use href="#i-truck"/></svg>Track order</button><% if(err&&!recover){ %><p class="err"><%= err %></p><% } %></form>
+<% if(!order){ %><details class="box find-orders" <%= recover?'open':'' %>>
+<summary>Forgot your order number?</summary>
+<% if(recover && err){ %><p class="err" role="alert"><%= err %></p><% } %>
+<% if(notice){ %><p role="status"><%= notice %></p><% } %>
+<% if(matches.length){ %><p>Select your order, then enter your checkout phone number above.</p>
+<% matches.forEach(m=>{ %><p><a class="link" href="/track-order?ref=<%= encodeURIComponent(m.ref) %>"><%= m.ref %> · <%= m.created_at.slice(0,10) %></a></p><% }) %><% } %>
+<form action="/track-order" method="post">
+<input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="find" value="device">
+<h3>Find guest orders on this device</h3>
+<p>Used the wrong email? Use the same browser and phone number you ordered with. This works while your checkout session is active.</p>
+<label>Checkout mobile number<input type="tel" autocomplete="tel" maxlength="18" name="mobile" required></label>
+<button class="btn dk sm">Find my orders</button></form>
+<form action="/track-order" method="post">
+<input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="find" value="email">
+<h3>Email my order numbers</h3>
+<p>On another device? Enter both details from checkout to receive up to five recent order numbers.</p>
+<label>Checkout email<input type="email" name="email" autocomplete="email" maxlength="254" required></label>
+<label>Checkout mobile number<input type="tel" autocomplete="tel" maxlength="18" name="mobile" required></label>
+<button class="btn dk sm">Send order numbers</button></form>
+<p>Still stuck? Contact us from your checkout phone so we can verify your order.</p>
+<% if(S('whatsapp_enabled')==='1'){ %><a class="link" href="<%= U.waLink('Hello, I need help finding a guest order.') %>" target="_blank" rel="noopener">WhatsApp support</a> · <% } %><a class="link" href="mailto:<%= S('email') %>">Email support</a>
+</details>
+<% } %>
 <% if(order){ %><div class="box"><h3>Order <%= order.ref %> · <span class="pill"><%= U.statusLabel(order.status) %></span></h3><p>Payment: <%= U.statusLabel(order.payment_status) %> · Total <%= U.rupees(order.total) %></p><%- include('partials/shipment',{parcel:order}) %><ol id="parcel-timeline" class="timeline"><% events.forEach(e=>{ %><li><b><%= U.statusLabel(e.status) %></b><small><%= e.created_at %> UTC</small><% if(e.note){ %><p><%= e.note %></p><% } %></li><% }) %></ol></div><% } %></div></section>

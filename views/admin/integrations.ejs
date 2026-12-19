@@ -1,11 +1,18 @@
 <div class="grid2">
-<div class="card"><h3>NimbusPost</h3><p><%= np?'Credentials set':'Add NIMBUSPOST_EMAIL and NIMBUSPOST_PASSWORD in Hostinger for the Partners API.' %></p>
-<a href="/admin/settings/nimbuspost">Pickup &amp; parcel settings</a>
-<% if(np){ %><form method="post" action="/admin/nimbus/test"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn sm ghost">Test login</button></form><% } %>
-<p>Book from a confirmed order. Delivery updates sync while the app is running.</p></div>
+<div class="card" style="min-width:0;overflow-wrap:anywhere"><h3>NimbusPost</h3>
+<p><span class="pill <%= S('np_enabled')==='1'?'g':'' %>"><%= S('np_enabled')==='1'?'Enabled':'Disabled' %></span> <%= np?npMode:'API credentials missing' %></p>
+<p><a href="/admin/settings/nimbuspost">Pickup &amp; parcel settings</a></p>
+<% if(np){ %><form method="post" action="/admin/nimbus/test"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn sm ghost">Test connection</button></form><% } %>
+<p class="muted">The test reads the courier list only. Book from a confirmed order.</p>
+<h4>Shipment webhook</h4>
+<% if(npUrl){ %><label>Private delivery URL<input style="width:100%;min-width:0" readonly value="<%= npUrl %>"></label>
+<p class="muted">Copy this URL to NimbusPost → Settings → Webhooks. Select shipment tracking events. Keep the URL private.</p>
+<% }else{ %><p>Set NIMBUSPOST_WEBHOOK_SECRET (32 or more random characters) and an HTTPS APP_URL in Hostinger.</p><% } %>
+<p>Last notice: <%= S('np_last_notice')||'None' %><br>Last verified refresh: <%= S('np_last_verified')||'None' %></p>
+<p class="muted">Times in UTC. Each matched notice triggers a tracking API check. Scheduled checks continue while enabled.</p></div>
 <div class="card"><h3>Cloudinary</h3><p><span class="pill <%= cloud?'g':'' %>"><%= st.label %></span></p><p class="muted">Set CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET and CLOUDINARY_FOLDER in .env, then restart. Uploads use server-signed requests; secrets never reach the browser.</p><% if(cloud){ %><form method="post" action="/admin/integrations/test/cloudinary" class="inl"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn sm ghost">Test connection</button></form><form method="post" action="/admin/integrations/migrate" class="inl"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn sm">Migrate <%= st.local %> local image(s) to Cloudinary</button></form><% } %></div>
 <div class="card"><h3>Razorpay</h3><p><span class="pill <%= rz.configured?'g':'' %>"><%= rz.configured?'Configured · '+rz.mode:'Not configured' %></span> Webhook secret: <%= rz.webhook?'set':'missing' %></p><% if(rz.configured){ %><form method="post" action="/admin/integrations/test/razorpay"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn sm ghost">Test connection</button></form><% } %><p class="muted">Until configured, online payment is hidden at checkout and WhatsApp ordering stays available.</p></div>
-<div class="card"><h3>Email (SMTP)</h3><p><span class="pill <%= smtp?'g':'' %>"><%= smtp?'Configured':'Not configured' %></span></p><% if(smtp){ %><form method="post" action="/admin/integrations/test/smtp"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn sm ghost">Send test email</button></form><% } %><p class="muted">Needed for order emails, verification and password reset. Without it the server only logs these emails.</p></div>
+<div class="card"><h3>Email (SMTP)</h3><p><span class="pill <%= smtp?'g':'' %>"><%= smtp?'Configured':'Not configured' %></span></p><% if(smtp){ %><form method="post" action="/admin/integrations/test/smtp"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn sm ghost">Send test email</button></form><% } %><p class="muted">Order alerts go to <b><%= S('email') %></b>. Change the support email in <a href="/admin/settings/general">Business settings</a>. Customers receive their own tracking link. SMTP is required for delivery.</p></div>
 <div class="card"><h3>WhatsApp</h3><p><span class="pill g">wa.me/<%= wa %></span> Edit number and messages in <a href="/admin/settings/payments">Settings</a>.</p></div>
 <div class="card"><h3>Analytics</h3><p>Google Analytics: <b><%= ga?'ID set':'not set' %></b> · Meta Pixel: <b><%= px?'ID set':'not set' %></b>. Both load only after the visitor accepts cookies. Set IDs in <a href="/admin/settings/seo">SEO & Analytics</a>.</p></div>
 <div class="card"><h3>Social profiles</h3><% social.forEach(s=>{ %><p><%= s[0] %>: <%= s[1]?s[1]:'not set (icon shown, link hidden)' %></p><% }) %></div>

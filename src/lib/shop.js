@@ -1,5 +1,6 @@
 // Pricing, cart, coupons and stock logic. Every total is computed on the server from database prices.
 const db = require('./db'), S = require('./settings'), U = require('./util');
+const orderMail = require('./order-mail');
 const Shop = {};
 Shop.images = pid => db.prepare('SELECT * FROM product_images WHERE product_id=? ORDER BY sort,id').all(pid);
 Shop.decorate = rows => {
@@ -84,6 +85,7 @@ Shop.createOrder = db.transaction((cart, couponCode, user, f, method) => {
   db.prepare('INSERT INTO order_events(order_id,status,note,visible,actor) VALUES(?,?,?,?,?)').run(oid, status, method === 'whatsapp' ? 'Order saved. Awaiting WhatsApp confirmation from VELVIQSTONE.' : method === 'cod' ? 'Cash on Delivery order placed.' : 'Order created. Awaiting payment.', 1, 'customer');
   for (const l of t.lines) Shop.move(l.pid, l.vid, -l.qty, 'order', ref);
   if (t.coupon) { db.prepare('UPDATE coupons SET used=used+1 WHERE id=?').run(t.coupon.id); db.prepare('INSERT INTO coupon_usage(coupon_id,order_id,user_id,email) VALUES(?,?,?,?)').run(t.coupon.id, oid, user?.id || null, f.email); }
+  orderMail.queue(oid,'placed');
   return { id: oid, ref, total: t.total };
 });
 Shop.releaseStock = db.transaction(oid => {
@@ -108,6 +110,7 @@ Shop.markPaid = db.transaction((oid, paymentId, note) => {
     for (const it of JSON.parse(o.items)) Shop.move(it.pid, it.vid, -it.qty, 'order-restored', o.ref);
     db.prepare('UPDATE orders SET stock_released=0 WHERE id=?').run(oid);
   }
+  if(o.payment_method==='razorpay')orderMail.queue(oid,'paid');
   Shop.setStatus(oid, 'confirmed', note || 'Payment verified. Order confirmed.', 'razorpay');
   for (const it of JSON.parse(o.items)) db.prepare('UPDATE products SET sold=sold+? WHERE id=?').run(it.qty, it.pid);
   return true;

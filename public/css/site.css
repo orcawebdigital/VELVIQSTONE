@@ -529,3 +529,18 @@ body.search-in-header .hdr-in .search-covered{visibility:hidden;pointer-events:n
 .search-head h1{overflow-wrap:anywhere}
 @media(max-width:560px){#searchbox .sres{width:100%}#searchbox #sq{font-size:16px}}
 
+
+/* Clear controls on light backgrounds */
+.dfoot .coupon input{min-width:0;flex:1}
+.dfoot .coupon .btn.ghost,.pcard .pinfo .btn.ghost{background:#101944;color:white;border:1px solid #101944;opacity:1}
+.dfoot .coupon .btn.ghost{flex:none;min-width:78px;min-height:44px;padding:10px 15px}
+.dfoot .coupon .btn.ghost:hover,.pcard .pinfo .btn.ghost:hover{background:#23366d;color:white}
+.dfoot .coupon .btn.ghost:focus-visible,.find-orders summary:focus-visible{outline:3px solid #bc862b;outline-offset:3px}
+.find-orders summary{display:list-item;cursor:pointer;font-weight:600;color:#101944;line-height:1.4}
+.find-orders form{padding:16px 0;border-bottom:1px solid #e7e1d4}
+.find-orders h3{margin:0;font-size:1.3rem}
+.find-orders p,.find-orders label{font-size:14px;line-height:1.55}
+.find-orders input{font-size:16px;max-width:100%}
+.find-orders .btn,.tform .btn{margin-top:12px}
+.find-orders,.tform{overflow-wrap:anywhere}
+#coform label small.muted{display:block;font-size:12px;font-weight:400;margin-top:5px}

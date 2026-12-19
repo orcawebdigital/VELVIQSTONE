@@ -2,21 +2,33 @@
 const S=require('./settings'), db=require('./db'), Shop=require('./shop');
 const NP=module.exports={};
 const api='https://api.nimbuspost.com/v1/';
-NP.configured=()=>Boolean(process.env.NIMBUSPOST_EMAIL && process.env.NIMBUSPOST_PASSWORD);
+const key=()=>String(process.env.NIMBUSPOST_API_KEY||'').trim();
+NP.mode=()=>key()?'API key ('+(process.env.NIMBUSPOST_KEY_HEADER||'Bearer')+')':'Partners login';
+NP.configured=()=>Boolean(key()||(process.env.NIMBUSPOST_EMAIL && process.env.NIMBUSPOST_PASSWORD));
+function headers(token){
+  const format=key()?String(process.env.NIMBUSPOST_KEY_HEADER||'Bearer').toLowerCase():'bearer';
+  if(format==='bearer')return {Authorization:'Bearer '+token};
+  if(format==='x-api-key'||format==='np-api-key')return {[format]:token};
+  throw Error('Check NIMBUSPOST_KEY_HEADER with NimbusPost support.');
+}
 NP.fetch=(...args)=>fetch(...args);
 let session,until=0;
 async function request(path,data,bearer){
   const response=await NP.fetch(api+path,{method:data?'POST':'GET',redirect:'error',
-    headers:{'Content-Type':'application/json',...(bearer?{Authorization:'Bearer '+bearer}:{})},
+    headers:{'Content-Type':'application/json',...(bearer?headers(bearer):{})},
     body:data?JSON.stringify(data):undefined,signal:AbortSignal.timeout(18000)});
-  if(response.status===401) until=0;
-  const j=await response.json();
+  if(response.status===401||response.status===403){
+    until=0;
+    throw Error(key()?'Key rejected. Confirm the Partners API host, key type and permissions with NimbusPost.':'Partners login or permissions rejected.');
+  }
+  const j=await response.json().catch(()=>{throw Error('Invalid response from NimbusPost. Check API access.')});
   if(!response.ok || ![true,1,'true','1'].includes(j.status)||!j.data)
     throw Error(path==='users/login'?'NimbusPost Partners login failed. Check API access and credentials.':'NimbusPost rejected the request. Check courier, address and wallet in NimbusPost.');
   return j.data;
 }
 NP.login=async(force=false)=>{
   if(!NP.configured()) throw Error('Set NimbusPost credentials in Hostinger first.');
+  if(key())return key();
   if(!force && Date.now()<until)return session;
   const r=await request('users/login',{email:process.env.NIMBUSPOST_EMAIL,password:process.env.NIMBUSPOST_PASSWORD});
   const token=typeof r==='string'?r:r.token;
@@ -45,6 +57,7 @@ NP.couriers=async()=>{
 };
 NP.book=async(o,id)=>{
   const body=NP.payload(o,id),token=await NP.login();
+  if(key()&&!(await NP.couriers()).some(c=>c.id===String(id)))throw Error('Select a courier enabled for this account.');
   if(!db.prepare("UPDATE orders SET np_booking='pending' WHERE id=? AND status=? AND payment_status=? AND COALESCE(np_booking,'')='' AND COALESCE(sr_shipment_id,'')='' AND COALESCE(tracking_no,'')=''").run(o.id,o.status,o.payment_status).changes)throw Error('Already booked, changed or in progress. Refresh the order.');
   let data;
   try{
@@ -73,16 +86,28 @@ NP.sync=async o=>{
   const result=await request('shipments/track/'+encodeURIComponent(awb),null,await NP.login());
   const data=Array.isArray(result)?result[0]:result;
   if(!data||String(data.awb_number)!==String(awb)||(data.order_number && data.order_number!==o.ref)||!data.status)throw Error('Tracking unavailable.');
-  const state=String(data.status).trim().toLowerCase().replace(/[_-]/g,' ');
-  const mapped=/^(delivered|dl)$/.test(state)?'delivered':/^(out for delivery|ofd)$/.test(state)?'out_for_delivery':/^(shipped|in transit|it|picked up)$/.test(state)?'shipped':null;
+  const state=String(data.status).trim().toLowerCase().replace(/[_-]+/g,' ').replace(/\s+/g,' ').slice(0,100);
+  if(!state)throw Error('Empty tracking status.');
+  const mapped=/^(delivered|dl)$/.test(state)?'delivered':/^(out for delivery|ofd)$/.test(state)?'out_for_delivery':/^(shipped|in transit|it|picked up|pickup done|dispatched)$/.test(state)?'shipped':null;
   const stages=['confirmed','processing','packed','shipped','out_for_delivery','delivered'];
-  const cur=db.prepare('SELECT * FROM orders WHERE id=? AND tracking_no=?').get(o.id,awb);
-  if(!cur||!stages.slice(0,-1).includes(cur.status))return state;
-  const message='NimbusPost · '+state;
-  if(mapped && stages.indexOf(mapped)>stages.indexOf(cur.status)) Shop.setStatus(o.id,mapped,message,'nimbuspost',1);
-  else if(state!==cur.np_state)db.prepare("INSERT INTO order_events(order_id,status,note,visible,actor) VALUES(?,?,?,1,'nimbuspost')").run(o.id,cur.status,message);
-  db.prepare('UPDATE orders SET np_state=?,np_checked=? WHERE id=?').run(state,Date.now(),o.id);
-  return state;
+  return db.transaction(()=>{
+    const cur=db.prepare("SELECT * FROM orders WHERE id=? AND tracking_no=? AND np_booking='booked'").get(o.id,awb);
+    if(!cur||!stages.slice(0,-1).includes(cur.status))return state;
+    const index=stages.indexOf(cur.status);
+    if((mapped&&stages.indexOf(mapped)<index)||(index>=3&&/^(booked|pending pickup|pickup pending|pp|manifested)$/.test(state))){
+      db.prepare('UPDATE orders SET np_checked=? WHERE id=?').run(Date.now(),o.id);
+      return cur.np_state||cur.status;
+    }
+    const message='NimbusPost · '+state;
+    if(mapped&&stages.indexOf(mapped)>index){
+      Shop.setStatus(o.id,mapped,message,'nimbuspost',1);
+      require('./order-mail').queue(o.id,mapped);
+    }else if(state!==cur.np_state){
+      db.prepare("INSERT INTO order_events(order_id,status,note,visible,actor) VALUES(?,?,?,1,'nimbuspost')").run(o.id,cur.status,message);
+    }
+    db.prepare('UPDATE orders SET np_state=?,np_checked=? WHERE id=?').run(state,Date.now(),o.id);
+    return state;
+  })();
 };
 let busy=false;
 NP.poll=async()=>{
