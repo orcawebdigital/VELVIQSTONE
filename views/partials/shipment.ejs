@@ -1,0 +1,8 @@
+<% const tracking=parcel.tracking_no && U.trackingUrl(parcel.tracking_url); %>
+<div class="parcel">
+<div><small>Delivery status</small><strong><%= U.statusLabel(parcel.status) %></strong>
+<% if(parcel.tracking_no){ %><span><%= parcel.courier || 'Courier' %> · AWB <%= parcel.tracking_no %></span>
+<% if(parcel.np_state){ %><span>NimbusPost · <%= U.statusLabel(parcel.np_state) %></span><% } %>
+<% }else if(parcel.status==='pending_payment'){ %><span>Awaiting payment. Tracking will appear after booking.</span>
+<% }else if(!['cancelled','delivered','refunded'].includes(parcel.status)){ %><span>Tracking details will appear once your parcel is booked.</span><% } %></div>
+<a class="btn dk sm track-action" href="<%= tracking||'#parcel-timeline' %>" <% if(tracking){ %>target="_blank" rel="noopener noreferrer"<% } %>><svg class="ic"><use href="#i-truck"/></svg>Track order</a></div>

@@ -61,6 +61,9 @@ CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY, type TEXT, path TEXT, 
 db.exec(`CREATE TABLE IF NOT EXISTS login_tokens(id INTEGER PRIMARY KEY, kind TEXT, email TEXT, hash TEXT, expires_at INTEGER, attempts INTEGER DEFAULT 0, used INTEGER DEFAULT 0, ip TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
 CREATE INDEX IF NOT EXISTS lt_email ON login_tokens(email, kind); CREATE INDEX IF NOT EXISTS lt_hash ON login_tokens(hash);`);
 for (const sql of ['ALTER TABLE users ADD COLUMN google_id TEXT', 'ALTER TABLE users ADD COLUMN avatar TEXT', 'ALTER TABLE orders ADD COLUMN sr_order_id TEXT', 'ALTER TABLE orders ADD COLUMN sr_shipment_id TEXT']) { try { db.exec(sql); } catch (e) { } }
+for(const field of ['np_booking TEXT','np_label TEXT','np_state TEXT','np_checked INTEGER']){
+  if(!db.prepare('PRAGMA table_info(orders)').all().some(c=>c.name===field.split(' ')[0])) db.exec('ALTER TABLE orders ADD COLUMN '+field);
+}
 // Live-preview support: inside a preview request every `db.*` call goes to a private in-memory copy, so drafts never touch real data.
 const ctx = require('./ctx');
 module.exports = new Proxy(db, {

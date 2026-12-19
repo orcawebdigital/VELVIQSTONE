@@ -74,12 +74,12 @@ router.get('/collections/:slug', (req, res, next) => { const c = db.prepare('SEL
 // ---------- search ----------
 const SYN = { jhumki: 'jhumka', jhumkas: 'jhumka', jhumke: 'jhumka', earring: 'earrings', 'ear-ring': 'earrings', haar: 'necklace', chain: 'necklace', necklaces: 'necklace', kada: 'bracelet', bracelets: 'bracelet', studs: 'stud', chandbali: 'chandbali', chandbalis: 'chandbali', hoops: 'hoop', pendants: 'pendant', sets: 'set', 'ring': 'ring' };
 function searchProducts(q, limit = 60) {
-  const toks = String(q).toLowerCase().replace(/[^a-z0-9₹\s-]/g, ' ').split(/\s+/).filter(Boolean).slice(0, 6).map(t => SYN[t] || t); if (!toks.length) return [];
+  const toks = String(q).toLowerCase().replace(/[^a-z0-9₹\s-]/g, ' ').split(/\s+/).filter(Boolean).slice(0, 6).map(t => Object.hasOwn(SYN,t) ? SYN[t] : t); if (!toks.length) return [];
   const cols = "(p.name||' '||IFNULL(p.sku,'')||' '||IFNULL(p.tags,'')||' '||IFNULL(p.subcategory,'')||' '||IFNULL(p.colour,'')||' '||IFNULL(c.name,'')||' '||IFNULL(p.short_desc,''))";
-  const run = (ts, op) => db.prepare(`SELECT p.* FROM products p LEFT JOIN categories c ON c.id=p.category_id WHERE ${Shop.live} AND (${ts.map(() => cols + ' LIKE ?').join(op)}) ORDER BY p.is_featured DESC, p.id DESC LIMIT ${limit}`).all(...ts.map(t => '%' + t + '%'));
+  const run = (ts, op) => !ts.length ? [] : db.prepare(`SELECT p.* FROM products p LEFT JOIN categories c ON c.id=p.category_id WHERE ${Shop.live} AND (${ts.map(() => cols + ' LIKE ?').join(op)}) ORDER BY p.is_featured DESC, p.id DESC LIMIT ${limit}`).all(...ts.map(t => '%' + t + '%'));
   let rows = run(toks, ' AND ');
   if (!rows.length) rows = run(toks.map(t => t.length > 4 ? t.slice(0, -1) : t), ' OR '); // simple typo tolerance
-  if (!rows.length) rows = run(toks.filter(t => t.length > 3).map(t => t.slice(0, 4)).slice(0, 3).concat(toks.length ? [] : []), ' OR ');
+  if (!rows.length) rows = run(toks.filter(t => t.length > 3).map(t => t.slice(0, 4)).slice(0, 3), ' OR ');
   return rows;
 }
 router.get('/search', (req, res) => { const q = String(req.query.q || '').trim().slice(0, 80); let rows = q ? Shop.decorate(searchProducts(q)) : []; const sort = req.query.sort;
@@ -88,7 +88,7 @@ router.get('/search', (req, res) => { const q = String(req.query.q || '').trim()
   const trending = db.prepare("SELECT q, COUNT(*) n FROM search_log WHERE results>0 GROUP BY q ORDER BY n DESC, MAX(id) DESC LIMIT 6").all();
   const fallback = rows.length ? [] : Shop.decorate(db.prepare(`SELECT p.* FROM products p WHERE ${Shop.live} AND p.is_featured=1 ORDER BY p.id DESC LIMIT 4`).all());
   res.page('search', { q, rows, trending, fallback, seo: { title: q ? `Search: ${q} | VELVIQSTONE` : 'Search | VELVIQSTONE', noindex: true } }); });
-router.get('/api/search', (req, res) => { const q = String(req.query.q || '').trim().slice(0, 60); if (q.length < 2) return res.json({ products: [], cats: [] }); const rows = searchProducts(q, 6);
+router.get('/api/search', (req, res) => { const q = String(req.query.q || '').trim().slice(0, 60); if (q.length < 2 || !/[a-z0-9]/i.test(q)) return res.json({ products: [], cats: [] }); const rows = searchProducts(q, 6);
   const cats = db.prepare("SELECT name, slug FROM categories WHERE active=1 AND name LIKE ? LIMIT 3").all('%' + q + '%').map(c => ({ name: c.name, href: '/category/' + c.slug })).concat(db.prepare("SELECT name, slug FROM collections WHERE active=1 AND name LIKE ? LIMIT 3").all('%' + q + '%').map(c => ({ name: c.name, href: '/collections/' + c.slug })));
   res.json({ products: rows.map(p => ({ name: p.name, href: '/product/' + p.slug, price: U.rupees(p.price), img: M.img(db.prepare('SELECT url FROM product_images WHERE product_id=? ORDER BY sort LIMIT 1').get(p.id)?.url, 120) })), cats:cats.filter(c=>res.locals.pageOn(c.href)) }); });
 // ---------- product ----------

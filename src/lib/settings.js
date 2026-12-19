@@ -10,7 +10,7 @@ const DEFAULTS = {
   free_shipping_notice: '1',
   nav: 'Home | /\nShop | /shop\nCollections | /collections\nOffers | /offers\nAbout | /pages/about\nContact | /pages/contact\nNew Arrivals | /new-arrivals\nBest Sellers | /best-sellers\nEarrings | /category/earrings\nNecklaces | /category/necklaces\nBracelets | /category/bracelets', nav_visible: '6',
   shipping_flat: '59', free_ship_min: '999', processing_time: '1–3 business days', delivery_time: '4–7 business days',
-  cod_enabled: '0', cod_fee: '0', guest_checkout: '1', registration_open: '1', razorpay_mode: 'test', razorpay_enabled: '1', whatsapp_enabled: '1', whatsapp_float: '1',
+  np_weight:'300',np_length:'12',np_width:'10',np_height:'4',np_enabled:'0',sr_enabled:'1',cod_enabled: '1', cod_fee: '0', guest_checkout: '1', registration_open: '1', razorpay_mode: 'test', razorpay_enabled: '1', whatsapp_enabled: '1', whatsapp_float: '1',
   return_window: '7', refund_timeline: '5–7 business days', gst_enabled: '0', tax_note: 'Inclusive of applicable taxes',
   wa_support_msg: 'Hello VELVIQSTONE! I would like to know more about your jewellery collections. Please assist me.',
   wa_order_msg: 'Hello VELVIQSTONE!\n\nI would like to place the following order:\n\nOrder Reference: {ref}\n\nCustomer Name: {name}\n\nContact Number: {phone}\n\nProducts:\n\n{items}\n\nSubtotal: ₹{subtotal}\n\nCoupon Discount: ₹{discount}\n\nShipping Charges: ₹{shipping}\n\nTotal Order Amount: ₹{total}\n\nDelivery Address:\n\n{address}\n\nPayment Preference: {payment}\n\nPlease confirm my order and share the next steps.\n\nThank you!',

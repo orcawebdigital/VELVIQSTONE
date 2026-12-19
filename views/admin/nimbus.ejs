@@ -1,0 +1,8 @@
+<form class="card form" method="post" action="/admin/orders/<%= o.id %>/nimbus/book">
+<input type="hidden" name="_csrf" value="<%= csrf %>">
+<h3><%= o.ref %> · <%= o.payment_status==='paid'?'Prepaid':'Collect on delivery' %> · <%= U.rupees(o.total) %></h3>
+<p><%= S('np_warehouse') %> → <%= JSON.parse(o.address).pincode %> · <%= S('np_weight') %> g · <%= S('np_length') %> × <%= S('np_width') %> × <%= S('np_height') %> cm</p>
+<label>Courier<select required name="courier"><option value="">Choose a courier</option><% couriers.forEach(c=>{ %><option value="<%= c.id %>"><%= c.name %> (#<%= c.id %>)</option><% }) %></select></label>
+<p>Check serviceability and rates in NimbusPost before booking. This list shows all enabled couriers.</p>
+<label class="chk"><input required type="checkbox" name="confirm" value="1"> Request pickup and accept the courier charge.</label>
+<button class="btn">Book shipment</button> <a href="/admin/orders/<%= o.id %>">Cancel</a></form>

@@ -13,7 +13,7 @@ router.get('/', (req, res) => {
 router.post('/', A(async (req, res) => {
   const b = req.body, m = methods(); const method = b.method;
   const back = msg => { req.session.form = b; res.flash('err', msg); return res.redirect('/checkout' + (method ? '?pay=' + method : '')); };
-  if (!m[method]) return back('Please choose an available payment option.');
+  if (!['cod','whatsapp','razorpay'].includes(method) || !m[method]) return back('Please choose an available payment option.');
   if (!req.user && S('guest_checkout') !== '1') return res.redirect('/account/login');
   const need = ['name', 'email', 'phone', 'line1', 'city', 'state', 'pincode']; for (const k of need) if (!String(b[k] || '').trim()) return back('Please fill in all required fields.');
   if (!/^\S+@\S+\.\S+$/.test(b.email)) return back('Please enter a valid email address.');

@@ -34,4 +34,7 @@ U.mail = async (to, subject, html) => {
   } catch (e) { console.error('mail error', e.message); return false; }
 };
 U.smtpOn = () => !!process.env.SMTP_HOST;
+U.trackingUrl = value=>{
+  try{const url=new URL(value);return url.protocol==='https:'&&url.hostname.includes('.')&&!url.username&&!url.password?url.href:''}catch{return ''}
+};
 module.exports = U;

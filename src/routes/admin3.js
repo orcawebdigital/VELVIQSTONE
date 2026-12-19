@@ -98,11 +98,15 @@ router.get('/api/search', (req, res) => {
 // ---------- Shiprocket: create shipment (order + courier + pickup) and sync tracking
 router.post('/orders/:id/shiprocket', guard('orders'), A(async (req, res) => {
   const o = db.prepare('SELECT * FROM orders WHERE id=?').get(req.params.id); if (!o) return back(req, res, 'err', 'Order not found.');
+  if(S('sr_enabled')!=='1'||o.np_booking||o.tracking_no)return back(req,res,'err','Check courier settings and existing booking.');
   if (!SR.configured()) return back(req, res, 'err', 'Shiprocket is not connected. Add SHIPROCKET_EMAIL and SHIPROCKET_PASSWORD to .env and restart.');
   if (['cancelled', 'delivered', 'pending_payment'].includes(o.status)) return back(req, res, 'err', 'This order cannot be shipped in its current status (' + U.statusLabel(o.status) + ').');
   if (o.sr_shipment_id) return back(req, res, 'err', 'A Shiprocket shipment already exists for this order.');
   try {
-    const r = await SR.ship(o, JSON.parse(o.items));
+    if(!db.prepare("UPDATE orders SET sr_shipment_id='booking' WHERE id=? AND COALESCE(sr_shipment_id,'')='' AND COALESCE(np_booking,'')=''").run(o.id).changes)return back(req,res,'err','Already booking a shipment.');
+    let r;
+    try { r = await SR.ship(o, JSON.parse(o.items)); }
+    catch(e){db.prepare("UPDATE orders SET sr_shipment_id=NULL WHERE id=? AND sr_shipment_id='booking'").run(o.id);throw e;}
     db.prepare('UPDATE orders SET sr_order_id=?, sr_shipment_id=?, courier=?, tracking_no=?, tracking_url=? WHERE id=?').run(r.sr_order_id, r.sr_shipment_id, r.courier || o.courier || '', r.awb || o.tracking_no || '', r.awb ? SR.trackUrl(r.awb) : o.tracking_url || '', o.id);
     if (r.awb) Shop.setStatus(o.id, 'shipped', `Shipped with ${r.courier || 'courier'} (AWB ${r.awb}).`, req.user.email, 1);
     else db.prepare('INSERT INTO order_events(order_id,status,note,visible,actor) VALUES(?,?,?,?,?)').run(o.id, o.status, 'Shiprocket shipment created (courier to be assigned).', 0, req.user.email);
@@ -111,7 +115,7 @@ router.post('/orders/:id/shiprocket', guard('orders'), A(async (req, res) => {
   } catch (e) { return back(req, res, 'err', 'Shiprocket: ' + e.message); }
 }));
 router.post('/orders/:id/shiprocket/sync', guard('orders'), A(async (req, res) => {
-  const o = db.prepare('SELECT * FROM orders WHERE id=?').get(req.params.id); if (!o || !o.tracking_no) return back(req, res, 'err', 'No tracking number on this order yet.');
+  const o = db.prepare('SELECT * FROM orders WHERE id=?').get(req.params.id); if (!o || o.np_booking || !o.tracking_no) return back(req, res, 'err', 'No tracking number on this order yet.');
   try {
     const t = await SR.track(o.tracking_no), td = t.tracking_data || {}, cur = td.shipment_track?.[0]?.current_status || '';
     const next = SR.mapStatus(cur);

@@ -1,0 +1,33 @@
+const {router,guard,A,back}=require('./admin');
+const NP=require('../lib/nimbus'),db=require('../lib/db'),S=require('../lib/settings');
+const timer=setInterval(()=>NP.poll().catch(()=>console.warn('NimbusPost sync unavailable')),300000);
+timer.unref();
+router.post('/nimbus/test',guard('settings'),A(async(req,res)=>{
+  try{await NP.login(true);await NP.couriers();back(req,res,'ok','NimbusPost connected.');}
+  catch(e){back(req,res,'err',e.message)}
+}));
+router.post('/orders/:id/nimbus/:action',guard('orders'),A(async(req,res)=>{
+  const o=db.prepare('SELECT * FROM orders WHERE id=?').get(req.params.id);
+  if(!o||req.query.__pv||res.locals.pv)return res.sendStatus(400);
+  try{
+    const act=req.params.action;
+    if(act==='sync')return back(req,res,'ok','NimbusPost · '+await NP.sync(o));
+    if(act==='recover'){
+      await NP.recover(o,String(req.body.awb||'').trim());
+      return back(req,res,'ok','NimbusPost tracking linked.');
+    }
+    if(act==='release'&&req.body.checked==='1'){
+      db.prepare("UPDATE orders SET np_booking='' WHERE id=? AND np_booking IN ('pending','check') AND COALESCE(tracking_no,'')=''").run(o.id);
+      return back(req,res,'ok','Booking unlocked.');
+    }
+    if(S('np_enabled')!=='1'||!['confirmed','processing','packed'].includes(o.status)||o.tracking_no||o.sr_shipment_id||o.np_booking)throw Error('Enable NimbusPost and confirm an unshipped order first.');
+    if(act==='choose'){
+      const couriers=await NP.couriers();
+      NP.payload(o,'1');
+      return res.admin('nimbus',{title:'Book with NimbusPost',o,couriers});
+    }
+    if(act!=='book'||req.body.confirm!=='1')return res.sendStatus(400);
+    const awb=await NP.book(o,String(req.body.courier));
+    back(req,res,'ok','NimbusPost booked · AWB '+awb,'/admin/orders/'+o.id);
+  }catch(e){back(req,res,'err',e.message,'/admin/orders/'+o.id)}
+}));
