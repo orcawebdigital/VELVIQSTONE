@@ -10,12 +10,26 @@ NP.configured=()=>Boolean(key()&&secret());
 NP.fetch=(...args)=>fetch(...args);
 async function request(path,data){
   if(!NP.configured())throw Error('Set NIMBUSPOST_API_KEY and NIMBUSPOST_API_SECRET in Hostinger.');
+  if(!key().startsWith('npk_'))throw Error('NimbusPost: deployed API key ID does not start with npk_. Check the active Hostinger deployment.');
+  if([key(),secret()].some(v=>/[\s*]/.test(v)||/^["']|["']$/.test(v)))throw Error('NimbusPost: check deployed credentials for masking, quotes or spaces.');
+  if(key()===secret()||secret()===process.env.NIMBUSPOST_WEBHOOK_SECRET)throw Error('NimbusPost: use separate API key, API secret and webhook secret.');
   const response=await NP.fetch(api+path,{method:data?'POST':'GET',redirect:'error',
     headers:{'Content-Type':'application/json','x-api-key':key(),'x-api-secret':secret()},
     body:data?JSON.stringify(data):undefined,signal:AbortSignal.timeout(18000)});
-  if([401,403].includes(response.status))throw Error('NimbusPost rejected access. Check the key pair, role and IP allowlist.');
   const j=await response.json().catch(()=>null);
-  if(!response.ok||j?.success!==true||j.data==null)throw Error('NimbusPost v2 request failed (HTTP '+response.status+'). Check the dashboard.');
+  if(!response.ok||j?.success!==true||j.data==null){
+    const reasons=new Map([
+      ['UNAUTHORIZED','NimbusPost could not authenticate this deployment. Ask support to verify the key status and source IP.'],
+      ['API_KEY_PRODUCT_MISMATCH','NimbusPost requires a B2C key for this endpoint.'],
+      ['FORBIDDEN','Ask NimbusPost support to verify access for this key.'],
+      ['RATE_LIMITED','Wait before testing again.']
+    ]);
+    const code=j?.error?.code||j?.error?.title;
+    const id=j?.meta?.requestId;
+    const ref=typeof id==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(id)&&![key(),secret(),process.env.NIMBUSPOST_WEBHOOK_SECRET].includes(id)?' Request ID: '+id:'';
+    const msg=reasons.has(code)?code+' - '+reasons.get(code):j?.error?'Unrecognized API error. Contact NimbusPost support.':'No API error details returned. Check access with support.';
+    throw Error('NimbusPost v2 HTTP '+response.status+' '+msg+ref);
+  }
   return j;
 }
 async function warehouse(){
