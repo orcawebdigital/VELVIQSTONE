@@ -24,7 +24,13 @@ const DEFAULTS = {
 };
 let cache = null;
 function load() { cache = {}; for (const r of db.prepare('SELECT key,value FROM settings').all()) cache[r.key] = r.value; }
-function S(k) { const st = ctx.getStore(); if (st && st.settings && Object.prototype.hasOwnProperty.call(st.settings, k)) return st.settings[k]; if (!cache) load(); return cache[k] !== undefined ? cache[k] : (DEFAULTS[k] !== undefined ? DEFAULTS[k] : ''); }
+function S(k) { const st = ctx.getStore(); if (st && st.settings && Object.prototype.hasOwnProperty.call(st.settings, k)) return st.settings[k]; 
+  // All workers need the same current shipping settings and webhook timestamps.
+  if(k.startsWith('np_')){
+    const row=db.prepare('SELECT value FROM settings WHERE key=?').get(k);
+    return row?.value ?? DEFAULTS[k] ?? '';
+  }
+  if (!cache) load(); return cache[k] !== undefined ? cache[k] : (DEFAULTS[k] !== undefined ? DEFAULTS[k] : ''); }
 S.set = (k, v) => { db.prepare('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(k, String(v ?? '')); if (!cache) load(); cache[k] = String(v ?? ''); };
 S.all = () => { const o = {}; for (const k of Object.keys(DEFAULTS)) o[k] = S(k); return o; };
 S.defaults = DEFAULTS;

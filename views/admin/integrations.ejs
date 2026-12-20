@@ -1,6 +1,13 @@
 <div class="grid2">
 <div class="card" style="min-width:0;overflow-wrap:anywhere"><h3>NimbusPost</h3>
 <p><span class="pill <%= S('np_enabled')==='1'?'g':'' %>"><%= S('np_enabled')==='1'?'Enabled':'Disabled' %></span> <%= np?npMode:'Set NIMBUSPOST_API_KEY and NIMBUSPOST_API_SECRET' %></p>
+<% const npOn=S('np_enabled')==='1'; %>
+<form method="post" action="/admin/nimbus/set-enabled">
+<input type="hidden" name="_csrf" value="<%= csrf %>">
+<input type="hidden" name="enabled" value="<%= npOn?'0':'1' %>">
+<button type="submit" class="btn sm <%= npOn?'ghost':'' %>"><%= npOn?'Disable NimbusPost':'Enable NimbusPost' %></button>
+</form>
+<% if(!S('np_warehouse') || !/^[1-9][0-9]{5}$/.test(S('np_pin'))){ %><p>Pickup settings incomplete. Save the warehouse and pickup PIN before booking.</p><% } %>
 <p><a href="/admin/settings/nimbuspost">Pickup &amp; parcel settings</a></p>
 <% if(np){ %><form method="post" action="/admin/nimbus/test"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn sm ghost">Test connection</button></form><% } %>
 <p class="muted">Use the exact NimbusPost warehouse name or ID and pickup PIN. The test reads the courier list only. Book from a confirmed order.</p>

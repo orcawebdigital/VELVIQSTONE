@@ -41,3 +41,16 @@ router.post('/nimbus/test-webhook',guard('settings'),A(async(req,res)=>{
     back(req,res,'ok','NimbusPost test delivered (HTTP 200). Check Last signed test below. No shipment was booked.','/admin/integrations');
   }catch(e){back(req,res,'err',e.message,'/admin/integrations')}
 }));
+
+router.post('/nimbus/set-enabled',guard('settings'),(req,res)=>{
+  if(req.query.__pv||res.locals.pv||!['1','0'].includes(req.body.enabled))return res.sendStatus(400);
+  const target='/admin/integrations',value=req.body.enabled;
+  if(value==='1'&&!NP.configured())return back(req,res,'err','Configure both NimbusPost API credentials first.',target);
+  try{
+    S.set('np_enabled',value);
+    if(S('np_enabled')!==value)throw Error('save');
+  }catch{
+    return back(req,res,'err','Could not save NimbusPost status. Check database write access.',target);
+  }
+  return back(req,res,'ok',value==='1'?'NimbusPost enabled. Verify pickup details before booking.':'NimbusPost disabled.',target);
+});
