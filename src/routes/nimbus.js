@@ -33,3 +33,11 @@ router.post('/orders/:id/nimbus/:action',guard('orders'),A(async(req,res)=>{
     back(req,res,'ok','NimbusPost booked · AWB '+awb,'/admin/orders/'+o.id);
   }catch(e){back(req,res,'err',e.message,'/admin/orders/'+o.id)}
 }));
+
+router.post('/nimbus/test-webhook',guard('settings'),A(async(req,res)=>{
+  if(req.query.__pv||res.locals.pv)return res.sendStatus(400);
+  try{
+    await NP.testWebhook(require('./nimbus-hook').url());
+    back(req,res,'ok','NimbusPost test delivered (HTTP 200). Check Last signed test below. No shipment was booked.','/admin/integrations');
+  }catch(e){back(req,res,'err',e.message,'/admin/integrations')}
+}));

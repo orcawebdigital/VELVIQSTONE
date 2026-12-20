@@ -55,6 +55,10 @@ function verify(req,res,next){
   if(!crypto.timingSafeEqual(expected,Buffer.from(signature.slice(7),'hex')))return res.sendStatus(403);
   try{req.body=JSON.parse(req.body.toString('utf8'))}catch{return res.sendStatus(400)}
   if(req.get('x-nimbus-event')!=='tracking.updated')return res.sendStatus(204);
+  if(String(req.get('x-nimbus-delivery')||'').startsWith('test_')){
+    S.set('np_last_test',new Date().toISOString());
+    return res.status(200).json({received:true});
+  }
   next();
 }
 function receive(req,res){

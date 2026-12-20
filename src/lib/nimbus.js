@@ -147,3 +147,20 @@ NP.poll=async()=>{
     for(const o of orders)try{await NP.sync(o)}catch{db.prepare('UPDATE orders SET np_checked=? WHERE id=?').run(Date.now(),o.id);console.warn('NimbusPost sync failed for order',o.id)}
   }finally{busy=false}
 };
+
+NP.testWebhook=async url=>{
+  if(S('np_enabled')!=='1'||!url)throw Error('Enable NimbusPost and configure the webhook secret first.');
+  let cursor='',match;
+  for(let i=0;i<10;i++){
+    const page=await request('webhooks?limit=50'+(cursor?'&cursor='+encodeURIComponent(cursor):''));
+    if(!Array.isArray(page.data))throw Error('Webhook list unavailable.');
+    match=page.data.find(w=>w.url===url&&w.status==='active'&&w.product==='b2c'&&w.payloadFormat==='v2'&&w.events?.includes('tracking.updated'));
+    cursor=page.meta?.pagination?.next_cursor;
+    if(match||!cursor)break;
+  }
+  if(!match||!/^[a-f0-9]{24}$/i.test(match.id))throw Error('No matching active B2C webhook. Check the exact private URL, New format and tracking.updated in NimbusPost.');
+  const result=(await request('webhooks/'+match.id+'/test',{})).data;
+  const code=Number(result.status);
+  if(result.delivered!==true||code!==200)throw Error('Webhook test failed. '+(code===403?'Check the secret and private URL.':code===503?'Check NimbusPost is enabled.':Number.isInteger(code)&&code>0?'Endpoint HTTP '+code:'No confirmed response. Check the URL and retry.'));
+  return code;
+};
