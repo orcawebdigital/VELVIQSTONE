@@ -1,81 +1,96 @@
 'use strict';
 const S=require('./settings'), db=require('./db'), Shop=require('./shop');
 const NP=module.exports={};
-const api='https://api.nimbuspost.com/v1/';
+
+const api='https://api-v2.nimbuspost.com/v2/';
 const key=()=>String(process.env.NIMBUSPOST_API_KEY||'').trim();
-NP.mode=()=>key()?'API key ('+(process.env.NIMBUSPOST_KEY_HEADER||'Bearer')+')':'Partners login';
-NP.configured=()=>Boolean(key()||(process.env.NIMBUSPOST_EMAIL && process.env.NIMBUSPOST_PASSWORD));
-function headers(token){
-  const format=key()?String(process.env.NIMBUSPOST_KEY_HEADER||'Bearer').toLowerCase():'bearer';
-  if(format==='bearer')return {Authorization:'Bearer '+token};
-  if(format==='x-api-key'||format==='np-api-key')return {[format]:token};
-  throw Error('Check NIMBUSPOST_KEY_HEADER with NimbusPost support.');
-}
+const secret=()=>String(process.env.NIMBUSPOST_API_SECRET||'').trim();
+NP.mode=()=>'Partner API v2';
+NP.configured=()=>Boolean(key()&&secret());
 NP.fetch=(...args)=>fetch(...args);
-let session,until=0;
-async function request(path,data,bearer){
+async function request(path,data){
+  if(!NP.configured())throw Error('Set NIMBUSPOST_API_KEY and NIMBUSPOST_API_SECRET in Hostinger.');
   const response=await NP.fetch(api+path,{method:data?'POST':'GET',redirect:'error',
-    headers:{'Content-Type':'application/json',...(bearer?headers(bearer):{})},
+    headers:{'Content-Type':'application/json','x-api-key':key(),'x-api-secret':secret()},
     body:data?JSON.stringify(data):undefined,signal:AbortSignal.timeout(18000)});
-  if(response.status===401||response.status===403){
-    until=0;
-    throw Error(key()?'Key rejected. Confirm the Partners API host, key type and permissions with NimbusPost.':'Partners login or permissions rejected.');
-  }
-  const j=await response.json().catch(()=>{throw Error('Invalid response from NimbusPost. Check API access.')});
-  if(!response.ok || ![true,1,'true','1'].includes(j.status)||!j.data)
-    throw Error(path==='users/login'?'NimbusPost Partners login failed. Check API access and credentials.':'NimbusPost rejected the request. Check courier, address and wallet in NimbusPost.');
-  return j.data;
+  if([401,403].includes(response.status))throw Error('NimbusPost rejected access. Check the key pair, role and IP allowlist.');
+  const j=await response.json().catch(()=>null);
+  if(!response.ok||j?.success!==true||j.data==null)throw Error('NimbusPost v2 request failed (HTTP '+response.status+'). Check the dashboard.');
+  return j;
 }
-NP.login=async(force=false)=>{
-  if(!NP.configured()) throw Error('Set NimbusPost credentials in Hostinger first.');
-  if(key())return key();
-  if(!force && Date.now()<until)return session;
-  const r=await request('users/login',{email:process.env.NIMBUSPOST_EMAIL,password:process.env.NIMBUSPOST_PASSWORD});
-  const token=typeof r==='string'?r:r.token;
-  if(!token)throw Error('No NimbusPost token received.');
-  session=token;until=Date.now()+7200000;return session;
-};
+async function warehouse(){
+  const name=String(S('np_warehouse')||'').trim();
+  if(!name)throw Error('Set the exact NimbusPost warehouse name or ID.');
+  let cursor='',found=[];
+  for(let i=0;i<20;i++){
+    const j=await request('warehouses'+(cursor?'?cursor='+encodeURIComponent(cursor):''));
+    for(const w of j.data){
+      if(w.warehouse_id===name)return w.warehouse_id;
+      if(w.name===name&&w.warehouse_id)found.push(w);
+    }
+    cursor=j.meta?.pagination?.next_cursor;
+    if(!cursor)break;
+  }
+  if(cursor||found.length!==1)throw Error('Enter the exact warehouse ID in Warehouse name.');
+  const w=found[0];
+  if(w.address?.pincode&&String(w.address.pincode)!==String(S('np_pin')))throw Error('Warehouse PIN differs from pickup settings.');
+  return w.warehouse_id;
+}
 NP.payload=(o,courier)=>{
-  const a=JSON.parse(o.address),phone=n=>String(n||'').replace(/\D/g,'').slice(-10);
-  const pickup={warehouse_name:S('np_warehouse'),name:S('np_name'),address:S('np_address'),city:S('np_city'),state:S('np_state'),pincode:S('np_pin'),phone:phone(S('np_phone'))};
-  if(!Object.values(pickup).every(Boolean)||!/^\d{6}$/.test(pickup.pincode)||pickup.phone.length!==10)throw Error('Complete NimbusPost pickup settings first.');
-  const size=[S('np_weight'),S('np_length'),S('np_width'),S('np_height')].map(Number);
-  if(!size.every(x=>Number.isFinite(x)&&x>0))throw Error('Check parcel size and weight.');
-  if(!/^\d+$/.test(courier)||o.ref.length>20)throw Error('Choose a courier and check the order reference.');
-  if(o.payment_status!=='paid' && !(o.payment_status==='unpaid' && o.payment_method==='cod'))throw Error('Confirm payment first. Only COD orders can ship unpaid.');
-  return {order_number:o.ref,payment_type:o.payment_status==='paid'?'prepaid':'cod',order_amount:o.total/100,
-    shipping_charges:o.shipping/100,discount:o.discount/100,cod_charges:0,
-    package_weight:Math.ceil(size[0]),package_length:size[1],package_breadth:size[2],package_height:size[3],
-    request_auto_pickup:'yes',pickup,courier_id:String(courier),is_insurance:'0',
-    consignee:{name:o.name,address:a.line1,address_2:[a.line2,a.landmark].filter(Boolean).join(', '),city:a.city,state:a.state,pincode:String(a.pincode),phone:phone(o.phone)},
-    order_items:JSON.parse(o.items).map(i=>({name:i.name,qty:String(i.qty),price:(i.unit/100).toFixed(2),sku:i.sku||String(i.pid)}))};
+  const a=JSON.parse(o.address),phone=String(o.phone||'').replace(/\D/g,'').slice(-10);
+  if(!/^[1-9]\d{5}$/.test(S('np_pin'))||!S('np_warehouse'))throw Error('Set pickup PIN and warehouse first.');
+  if(!/^[1-9]\d{5}$/.test(a.pincode)||phone.length!==10)throw Error('Check the delivery PIN and phone.');
+  const [grams,length,width,height]=['weight','length','width','height'].map(k=>Number(S('np_'+k)));
+  if(![grams,length,width,height].every(x=>Number.isFinite(x)&&x>0)||grams>32000)throw Error('Check parcel size and weight.');
+  if(!courier||!/^[-A-Za-z0-9#]{1,50}$/.test(o.ref))throw Error('Check courier and order number.');
+  const cod=o.payment_status==='unpaid'&&o.payment_method==='cod';
+  if(!cod&&o.payment_status!=='paid')throw Error('Confirm payment first. Only COD orders can ship unpaid.');
+  return {order_number:o.ref,order_type:'b2c',payment_mode:cod?'cod':'prepaid',order_amount:o.total/100,
+    ...(cod?{order_collectable_amount:o.total/100}:{}),courier_id:String(courier),
+    org_charges:{shipping_charges:o.shipping/100,discount_amount:(o.discount||0)/100},
+    package:{weight:grams/1000,length,width,height},
+    shipping_address:{name:o.name,address:a.line1,address_opt:[a.line2,a.landmark].filter(Boolean).join(', '),
+      city:a.city,state:a.state,country:'India',pincode:Number(a.pincode),phone:Number(phone),email:o.email||undefined},
+    items:JSON.parse(o.items).map(i=>({name:i.name,qty:Number(i.qty),price:i.unit/100,sku:String(i.sku||i.pid)}))};
 };
-NP.couriers=async()=>{
-  const list=await request('courier',null,await NP.login());
+NP.couriers=async o=>{
+  let query='';
+  if(o){
+    const body=NP.payload(o,'preview');
+    query='?'+new URLSearchParams({pickup_pincode:S('np_pin'),delivery_pincode:body.shipping_address.pincode,payment_mode:body.payment_mode});
+  }
+  const list=(await request('couriers'+query)).data.items;
   if(!Array.isArray(list))throw Error('Courier list unavailable.');
-  return list.filter(x=>/^\d+$/.test(x.id)&&x.name).map(x=>({id:String(x.id),name:String(x.name)}));
+  return list.filter(c=>c.id&&c.name&&c.enabled!==false&&Number(c.active)!==0&&(!o||Number(c.serviceable)===1))
+    .map(c=>({id:String(c.id),name:String(c.displayName||c.name)}));
 };
+async function track(awb){
+  const {data}=await request('tracking/'+encodeURIComponent(awb));
+  if(!data.orderNumber||((data.awb||data.awb_number)&&String(data.awb||data.awb_number)!==String(awb)))throw Error('Order not verified.');
+  return {awb_number:awb,order_number:data.orderNumber,status:data.latest?.shipStatus||data.latest?.statusCode||data.orderStatus,courier_name:data.courierName};
+}
 NP.book=async(o,id)=>{
-  const body=NP.payload(o,id),token=await NP.login();
-  if(key()&&!(await NP.couriers()).some(c=>c.id===String(id)))throw Error('Select a courier enabled for this account.');
+  const body=NP.payload(o,id);
+  if(!(await NP.couriers(o)).some(c=>c.id===String(id)))throw Error('Select an available courier for this route.');
+  body.warehouse_id=await warehouse();
   if(!db.prepare("UPDATE orders SET np_booking='pending' WHERE id=? AND status=? AND payment_status=? AND COALESCE(np_booking,'')='' AND COALESCE(sr_shipment_id,'')='' AND COALESCE(tracking_no,'')=''").run(o.id,o.status,o.payment_status).changes)throw Error('Already booked, changed or in progress. Refresh the order.');
   let data;
   try{
-    data=await request('shipments',body,token);
-    if(!data.awb_number)throw Error('No AWB');
+    data=(await request('shipments',body)).data.booking;
+    if(!data?.awb)throw Error('No AWB');
   }catch{
     db.prepare("UPDATE orders SET np_booking='check' WHERE id=?").run(o.id);
     throw Error('Booking not confirmed. Check NimbusPost for this order before retrying.');
   }
-  const awb=String(data.awb_number),name=String(data.courier_name||'NimbusPost');
-  const label=String(data.label||'').replace(/^http:\/\//i,'https://');
+  const awb=String(data.awb),name=String(data.courier_name||'NimbusPost');
+  const label=String(data.label_url||'').replace(/^http:\/\//i,'https://');
   db.prepare("UPDATE orders SET np_booking='booked', np_label=?, courier=?,tracking_no=?,tracking_url='' WHERE id=?").run(/^https:\/\//i.test(label)?label:'',name,awb,o.id);
-  db.prepare("INSERT INTO order_events(order_id,status,note,visible,actor) SELECT id,status,?,1,'nimbuspost' FROM orders WHERE id=?").run('Pickup requested with '+name+' · AWB '+awb,o.id);
+  db.prepare("INSERT INTO order_events(order_id,status,note,visible,actor) SELECT id,status,?,1,'nimbuspost' FROM orders WHERE id=?").run('Shipment booked with '+name+' · AWB '+awb,o.id);
   return awb;
 };
 NP.recover=async(o,awb)=>{
   if(!['pending','check'].includes(o.np_booking)||!/^[-A-Za-z0-9]{4,50}$/.test(awb))throw Error('Check shipment and AWB.');
-  const result=await request('shipments/track/'+encodeURIComponent(awb),null,await NP.login());
+  const result=await track(awb);
   const data=Array.isArray(result)?result[0]:result;
   if(!data||String(data.awb_number)!==awb||data.order_number!==o.ref)throw Error('Order reference and AWB could not be verified.');
   if(!db.prepare("UPDATE orders SET np_booking='booked',tracking_no=?,courier=?,tracking_url='' WHERE id=? AND np_booking IN ('pending','check') AND COALESCE(sr_shipment_id,'')=''").run(awb,String(data.courier_name||'NimbusPost'),o.id).changes)throw Error('Refresh the order and check the booking.');
@@ -83,12 +98,12 @@ NP.recover=async(o,awb)=>{
 NP.sync=async o=>{
   const awb=o.tracking_no;
   if(!awb||o.np_booking!=='booked')throw Error('NimbusPost AWB missing.');
-  const result=await request('shipments/track/'+encodeURIComponent(awb),null,await NP.login());
+  const result=await track(awb);
   const data=Array.isArray(result)?result[0]:result;
   if(!data||String(data.awb_number)!==String(awb)||(data.order_number && data.order_number!==o.ref)||!data.status)throw Error('Tracking unavailable.');
   const state=String(data.status).trim().toLowerCase().replace(/[_-]+/g,' ').replace(/\s+/g,' ').slice(0,100);
   if(!state)throw Error('Empty tracking status.');
-  const mapped=/^(delivered|dl)$/.test(state)?'delivered':/^(out for delivery|ofd)$/.test(state)?'out_for_delivery':/^(shipped|in transit|it|picked up|pickup done|dispatched)$/.test(state)?'shipped':null;
+  const mapped=/^(delivered|dl)$/.test(state)?'delivered':/^(out for delivery|ofd)$/.test(state)?'out_for_delivery':/^(shipped|in transit|it|pu|picked|picked up|pickup done|dispatched)$/.test(state)?'shipped':null;
   const stages=['confirmed','processing','packed','shipped','out_for_delivery','delivered'];
   return db.transaction(()=>{
     const cur=db.prepare("SELECT * FROM orders WHERE id=? AND tracking_no=? AND np_booking='booked'").get(o.id,awb);

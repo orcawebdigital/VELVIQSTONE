@@ -48,6 +48,15 @@ async function drain(){
   }catch{console.warn('NimbusPost refresh queue unavailable')}
   finally{running=false}
 }
+function verify(req,res,next){
+  const signature=req.get('x-nimbus-signature')||'';
+  if(!Buffer.isBuffer(req.body)||!/^sha256=[0-9a-f]{64}$/.test(signature))return res.sendStatus(403);
+  const expected=crypto.createHmac('sha256',process.env.NIMBUSPOST_WEBHOOK_SECRET).update(req.body).digest();
+  if(!crypto.timingSafeEqual(expected,Buffer.from(signature.slice(7),'hex')))return res.sendStatus(403);
+  try{req.body=JSON.parse(req.body.toString('utf8'))}catch{return res.sendStatus(400)}
+  if(req.get('x-nimbus-event')!=='tracking.updated')return res.sendStatus(204);
+  next();
+}
 function receive(req,res){
   const body=req.body;
   if(!body||typeof body!=='object')return res.sendStatus(400);
@@ -81,9 +90,9 @@ function receive(req,res){
 function mount(app,express,rateLimit){
   app.post('/webhooks/nimbuspost/:key',authorize,
     rateLimit({windowMs:60000,max:240,standardHeaders:true,legacyHeaders:false}),
-    express.json({type:()=>true,limit:'256kb'}),receive,
+    express.raw({type:()=>true,inflate:false,limit:'256kb'}),verify,receive,
     (err,req,res,next)=>res.sendStatus(err.status===413?413:400));
   setInterval(drain,15000).unref();
   setImmediate(drain);
 }
-module.exports={mount,url,authorize,receive,drain};
+module.exports={mount,url,authorize,verify,receive,drain};

@@ -3,7 +3,7 @@ const NP=require('../lib/nimbus'),db=require('../lib/db'),S=require('../lib/sett
 const timer=setInterval(()=>NP.poll().catch(()=>console.warn('NimbusPost sync unavailable')),300000);
 timer.unref();
 router.post('/nimbus/test',guard('settings'),A(async(req,res)=>{
-  try{await NP.login(true);const list=await NP.couriers();
+  try{const list=await NP.couriers();
     if(!list.length)throw Error('No enabled couriers returned. Check account permissions.');
     back(req,res,'ok','Courier list verified ('+list.length+'). Booking and tracking need a real shipment.');}
   catch(e){back(req,res,'err',e.message)}
@@ -24,7 +24,7 @@ router.post('/orders/:id/nimbus/:action',guard('orders'),A(async(req,res)=>{
     }
     if(S('np_enabled')!=='1'||!['confirmed','processing','packed'].includes(o.status)||o.tracking_no||o.sr_shipment_id||o.np_booking)throw Error('Enable NimbusPost and confirm an unshipped order first.');
     if(act==='choose'){
-      const couriers=await NP.couriers();
+      const couriers=await NP.couriers(o);if(!couriers.length)throw Error('No enabled courier serves this route.');
       NP.payload(o,'1');
       return res.admin('nimbus',{title:'Book with NimbusPost',o,couriers});
     }
