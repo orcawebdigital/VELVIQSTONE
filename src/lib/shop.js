@@ -38,11 +38,13 @@ Shop.shipping = (subtotal, freeCoupon) => {
 };
 const lines0 = s => s > 0;
 Shop.couponCheck = (code, lines, user, email) => {
-  code = String(code || '').trim(); if (!code) return { error: 'Enter a coupon code' };
-  const c = db.prepare('SELECT * FROM coupons WHERE code=? AND active=1').get(code); if (!c) return { error: 'This coupon is not valid' };
+  code = String(code || '').toUpperCase().replace(/\s+/g,''); if (!code) return { error: 'Enter a coupon code' };
+  const c = db.prepare('SELECT * FROM coupons WHERE code=?').get(code); if (!c) return { error: 'This coupon is not valid' };
+  if(!c.active)return {error:'This coupon is inactive'};
+  if(!['freeship','percent','fixed'].includes(c.type)||(c.type!=='freeship'&&!(c.value>0))||(c.type==='percent'&&c.value>100))return {error:'This offer is unavailable'};
   const now = new Date().toISOString().slice(0, 16).replace('T', ' ');
-  if (c.starts_at && c.starts_at.replace('T', ' ') > now) return { error: 'This coupon is not active yet' };
-  if (c.ends_at && c.ends_at.replace('T', ' ') < now) return { error: 'This coupon has expired' };
+  if (c.starts_at && c.starts_at.replace('T', ' ').slice(0,16) > now) return { error: 'This coupon is not active yet' };
+  if (c.ends_at && c.ends_at.replace('T', ' ').slice(0,16) < now) return { error: 'This coupon has expired' };
   if (c.usage_limit && c.used >= c.usage_limit) return { error: 'This coupon has reached its usage limit' };
   const elig = lines.filter(l => !c.category_id || l.category_id === c.category_id);
   const base = elig.reduce((a, l) => a + l.total, 0), sub = lines.reduce((a, l) => a + l.total, 0);
@@ -59,12 +61,12 @@ Shop.totals = (items, code, user, email) => {
   const lines = Shop.cartLines(items); const subtotal = lines.reduce((a, l) => a + l.total, 0);
   let discount = 0, free = false, coupon = null, couponError = null;
   if (code) { const r = Shop.couponCheck(code, lines, user, email); if (r.error) couponError = r.error; else { discount = r.discount; free = r.free; coupon = r.coupon; } }
-  else { const auto = db.prepare("SELECT code FROM coupons WHERE automatic=1 AND active=1").all(); for (const a of auto) { const r = Shop.couponCheck(a.code, lines, user, email); if (!r.error && r.discount > discount) { discount = r.discount; free = r.free; coupon = r.coupon; } } }
-  const shipping = Shop.shipping(subtotal - discount, free);
+  else if(code!==false) { const auto = db.prepare("SELECT code FROM coupons WHERE automatic=1 AND active=1").all(); for (const a of auto) { const r = Shop.couponCheck(a.code, lines, user, email); if (!r.error && r.discount + (r.free ? Shop.shipping(subtotal,false) : 0) > discount + (free ? Shop.shipping(subtotal,false) : 0)) { discount = r.discount; free = r.free; coupon = r.coupon; } } }
+  const shipping = Shop.shipping(subtotal, free);
   const mrpTotal = lines.reduce((a, l) => a + (l.mrp || l.unit) * l.qty, 0);
   const total = Math.max(0, subtotal - discount + shipping);
   const tax = S('gst_enabled') === '1' ? Math.round(total - total / 1.03) : 0;
-  return { lines, subtotal, discount, shipping, total, tax, coupon, couponError, savings: mrpTotal - subtotal + discount, freeLeft: Math.max(0, U.toPaise(S('free_ship_min')) - (subtotal - discount)), count: lines.reduce((a, l) => a + l.qty, 0), ok: lines.length > 0 && lines.every(l => l.ok) };
+  return { lines, subtotal, discount, shipping, total, tax, coupon, couponError, savings: mrpTotal - subtotal + discount, freeLeft: shipping ? Math.max(0, U.toPaise(S('free_ship_min')) - subtotal) : 0, count: lines.reduce((a, l) => a + l.qty, 0), ok: lines.length > 0 && lines.every(l => l.ok) };
 };
 Shop.move = (pid, vid, delta, reason, ref) => {
   db.prepare('UPDATE products SET stock=stock+? WHERE id=? AND track_stock=1').run(delta, pid);
@@ -74,6 +76,8 @@ Shop.move = (pid, vid, delta, reason, ref) => {
 // Atomic order creation: re-validates stock + prices and reserves stock inside a transaction
 Shop.createOrder = db.transaction((cart, couponCode, user, f, method) => {
   const t = Shop.totals(cart, couponCode, user, f.email);
+  if (t.couponError) throw new Error(t.couponError);
+  if (f.reviewTotal!=null && (String(t.total)!==String(f.reviewTotal)||String(t.coupon?.code||'')!==String(f.reviewCoupon||''))) throw new Error('Your coupon or total changed. Review the updated order before placing it.');
   if (!t.lines.length) throw new Error('Your bag is empty');
   for (const l of t.lines) if (!l.ok) throw new Error(`${l.name} is out of stock or has fewer pieces than requested`);
   const ref = U.ref(S('order_prefix') || 'VS');

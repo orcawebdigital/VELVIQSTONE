@@ -25,7 +25,10 @@ router.post('/r/:res/save', A(async (req, res) => {
     else if (type === 'html' || (c.html || []).includes(k)) data[k] = U.clean(b[k]); else data[k] = String(b[k] ?? '').trim();
   }
   if (c.table === 'home_sections') { try { JSON.parse(data.extra || '{}'); } catch (e) { return back(req, res, 'err', 'Advanced options must be valid JSON.'); } data.extra = data.extra || '{}'; }
-  if (c.table === 'coupons') { data.code = data.code.toUpperCase().replace(/\s+/g, ''); if (!data.code) return back(req, res, 'err', 'Enter a coupon code.'); if (db.prepare('SELECT 1 FROM coupons WHERE code=? AND id!=?').get(data.code, id)) return back(req, res, 'err', 'That coupon code already exists.'); if (!data.category_id) data.category_id = null; }
+  if (c.table === 'coupons') { data.code = data.code.toUpperCase().replace(/\s+/g, ''); if (!data.code) return back(req, res, 'err', 'Enter a coupon code.'); if (db.prepare('SELECT 1 FROM coupons WHERE code=? AND id!=?').get(data.code, id)) return back(req, res, 'err', 'That coupon code already exists.'); if (!data.category_id) data.category_id = null;
+    if(data.active && data.type!=='freeship' && (!(data.value>0)||!Number.isFinite(data.value)||(data.type==='percent'&&data.value>100)))return back(req,res,'err','Enter a positive discount. Percentage discounts cannot exceed 100%.');
+    if(data.active&&data.starts_at&&data.ends_at&&data.ends_at<data.starts_at)return back(req,res,'err','Coupon end must be after the start.');
+  }
   if (c.slug) data.slug = U.uniqueSlug(c.table, data.slug || data.name || data.title, id || null);
   if (c.table === 'pages' && id) { const o = db.prepare('SELECT * FROM pages WHERE id=?').get(id); db.prepare('INSERT INTO page_revisions(page_id,title,content) VALUES(?,?,?)').run(id, o.title, o.content); data.updated_at = new Date().toISOString().slice(0, 19).replace('T', ' '); }
   if (c.table === 'blog_posts' && !data.published_at) data.published_at = new Date().toISOString().slice(0, 19).replace('T', ' ');

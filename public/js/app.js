@@ -32,7 +32,36 @@
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { closeAll(); var lb = $('#lb'); if (lb) lb.hidden = true; } });
   /* ---- cart ---- */
   function setCount(n) { $$('[data-cartcount]').forEach(function (b) { b.textContent = n; b.hidden = !n; }); }
-  function render(j) { setCount(j.count); var d = $('#drawer-body'); if (d && j.html != null) d.innerHTML = j.html; var p = $('#cartpage'); if (p && j.html != null) p.innerHTML = j.html; }
+  function render(j) {
+    if(j.pricing && $('#coTotal')){
+      if(!j.count){location.assign('/cart');return;}
+      // Keep checkout item quantities in sync when the bag drawer is edited.
+      if(j.html && j.lineTotals){
+        const temp=document.createElement('template');
+        temp.innerHTML=j.html;
+        const list=temp.content.querySelector('.dlines');
+        if(list){
+          list.querySelectorAll('.qty').forEach((node,i)=>{
+            const qty=node.querySelector('span').textContent;
+            const text=document.createElement('span');
+            text.textContent='Qty '+qty+' · '+j.lineTotals[i];
+            node.parentNode.querySelector('span').replaceWith(text);
+            node.remove();
+          });
+          $('.cosum .dlines').replaceWith(list);
+        }
+      }
+      const p=j.pricing, box=$('[data-check-coupon]'),input=$('input',box);
+      box.dataset.applied=p.code; input.value=p.code;input.readOnly=!!p.code;
+      $('button',box).textContent=p.code?'Remove':'Apply';
+      $('#coSub').textContent=j.subtotal;$('#coCode').textContent=p.code;
+      $('#coDiscount').hidden=!p.code;$('#coDiscount b').textContent=!p.discount?'Free shipping':'-'+p.discount;
+      $('#coDelivery').textContent=$('#coShip').textContent=p.shipping;
+      $('#coTax').hidden=!p.tax;$('#coTax span:last-child').textContent=p.tax;
+      $('#coTotal').textContent=p.total;$('#coSave').hidden=!p.savings;$('#coSave span').textContent=p.savings;
+      $('[name=review_total]').value=p.paise;$('[name=review_coupon]').value=p.code;
+    }
+    setCount(j.count); var d = $('#drawer-body'); if (d && j.html != null) d.innerHTML = j.html; var p = $('#cartpage'); if (p && j.html != null) p.innerHTML = j.html; }
   function loadCart() { api('/api/cart').then(render); }
   document.addEventListener('click', function (e) {
     var q = e.target.closest('[data-q]'); if (q) { var a = q.dataset.q.split(':'); api('/api/cart/update', { pid: +a[0], vid: +a[1] || null, qty: +a[2] }).then(render); return; }
@@ -43,7 +72,34 @@
         render(j); if (add.dataset.go) { location.href = add.dataset.go; return; } toast('Added to your bag: ' + (j.added || '')); openD($('#drawer-cart')); }).catch(function () { add.disabled = false; toast('Something went wrong', true); });
     }
   });
-  document.addEventListener('submit', function (e) { var f = e.target.closest('[data-coupon]'); if (!f) return; e.preventDefault(); var btn = $('button', f), code = f.code.value; api('/api/cart/coupon', { code: btn.textContent.trim() === 'Remove' ? '' : code }).then(function (j) { render(j); if (j.error) toast(j.error, true); else if (j.ok) toast(j.ok); }); });
+  let updatingCoupon=false;
+  async function changeCoupon(box){
+    if(updatingCoupon)return;
+    const btn=$('button',box),field=$('input',box),remove=!!box.dataset.applied,place=$('#placeBtn');
+    const notice=$('#coNotice'),old=place&&place.disabled;
+    function message(msg,err){if(notice){notice.textContent=msg;notice.className=err?'err':'';}toast(msg,err);}
+    if(!remove&&!field.value.trim()){message('Enter a coupon code',true);field.focus();return;}
+    updatingCoupon=true; btn.disabled=true;if(place)place.disabled=true;
+    try{
+      const j=await api('/api/cart/coupon',{code:remove?'':field.value.trim(),remove});
+      if(j.pricing)render(j);
+      message(j.error||j.ok||'Please try again',!!j.error);
+    }catch{message('Could not update the coupon. Please refresh and check your total.',true);}
+    finally{updatingCoupon=false;btn.disabled=false;if(place)place.disabled=old;}
+  }
+  document.addEventListener('submit',function(e){
+    if(e.target.matches('[data-coupon]')){e.preventDefault();changeCoupon(e.target);}
+    if(e.target.id==='coform'&&updatingCoupon)e.preventDefault();
+  });
+  document.addEventListener('click',function(e){
+    const b=e.target.closest('[data-check-coupon] button');
+    if(b)changeCoupon(b.closest('[data-check-coupon]'));
+  });
+  document.addEventListener('keydown',function(e){
+    if(e.key==='Enter'&&e.target.matches('[data-check-coupon] input')){
+      e.preventDefault();if(!e.target.readOnly)changeCoupon(e.target.closest('[data-check-coupon]'));
+    }
+  });
   /* ---- wishlist ---- */
   function mark(ids) { $$('[data-wish]').forEach(function (b) { b.classList.toggle('on', ids.indexOf(+b.dataset.wish) > -1); }); }
   api('/api/wishlist/ids').then(function (j) { if (j.ids) mark(j.ids); });

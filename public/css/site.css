@@ -544,3 +544,11 @@ body.search-in-header .hdr-in .search-covered{visibility:hidden;pointer-events:n
 .find-orders .btn,.tform .btn{margin-top:12px}
 .find-orders,.tform{overflow-wrap:anywhere}
 #coform label small.muted{display:block;font-size:12px;font-weight:400;margin-top:5px}
+
+.cosum .co-promo{display:flex;align-items:stretch;gap:8px;margin:14px 0 0}
+.cosum .co-promo input{flex:1;min-width:0;padding:10px 12px;font-size:16px;margin:0;border-radius:9px}
+.cosum .co-promo input[readonly]{background:#f6f3eb;color:#155334;font-weight:600}
+.cosum .co-promo .btn{flex:none;min-height:44px;background:#101944;color:white;opacity:1;margin:0;padding:10px 14px;border-radius:9px}
+.cosum #coNotice{display:block;font-size:13px;color:#176037;margin:5px 0 10px}
+.cosum #coNotice.err{color:#a12720}
+.cosum [hidden]{display:none!important}

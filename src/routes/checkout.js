@@ -6,7 +6,7 @@ const mine = (req, o) => o && (req.user?.id === o.user_id || (req.session.orders
 router.get('/', (req, res) => {
   if (!(req.session.cart || []).length) return res.redirect('/cart');
   if (!req.user && S('guest_checkout') !== '1') { res.flash('err', 'Please sign in to continue to checkout.'); req.session.next = '/checkout'; return res.redirect('/account/login'); }
-  const t = Shop.totals(req.session.cart, req.session.coupon, req.user, req.user?.email); if (t.couponError) delete req.session.coupon;
+  const t = Shop.totals(req.session.cart, req.session.coupon, req.user, req.user?.email || req.session.form?.email?.trim?.().toLowerCase()); if (t.couponError) req.session.coupon=false;
   const addrs = req.user ? db.prepare('SELECT * FROM addresses WHERE user_id=? ORDER BY is_default DESC,id').all(req.user.id) : [];
   res.page('checkout', { t, addrs, m: methods(), pre: req.query.pay, form: req.session.form || {}, seo: { title: 'Checkout | VELVIQSTONE', noindex: true } });
 });
@@ -23,6 +23,7 @@ router.post('/', A(async (req, res) => {
   if (!b.terms) return back('Please accept the Terms & Conditions and policies to place your order.');
   const f = { name: b.name.trim().slice(0, 80), email: b.email.trim().toLowerCase(), phone: '+91' + String(b.phone).replace(/\D/g, '').slice(-10), alt_phone: String(b.alt_phone || '').slice(0, 20), notes: String(b.notes || '').slice(0, 500),
     address: { line1: b.line1.trim().slice(0, 150), line2: String(b.line2 || '').slice(0, 150), landmark: String(b.landmark || '').slice(0, 100), city: b.city.trim().slice(0, 60), state: b.state, pincode: b.pincode.trim(), country: 'India' } };
+  f.reviewTotal=b.review_total; f.reviewCoupon=b.review_coupon;
   let order; try { order = Shop.createOrder(req.session.cart, req.session.coupon, req.user, f, method); } catch (e) { return back(e.message); }
   if (b.marketing) db.prepare('INSERT OR IGNORE INTO subscribers(email) VALUES(?)').run(f.email);
   if (b.save_address && req.user) db.prepare('INSERT INTO addresses(user_id,label,name,phone,line1,line2,landmark,city,state,pincode,is_default) VALUES(?,?,?,?,?,?,?,?,?,?,?)').run(req.user.id, 'Home', f.name, f.phone, f.address.line1, f.address.line2, f.address.landmark, f.address.city, f.address.state, f.address.pincode, db.prepare('SELECT COUNT(*) n FROM addresses WHERE user_id=?').get(req.user.id).n ? 0 : 1);
