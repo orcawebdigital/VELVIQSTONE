@@ -25,13 +25,16 @@ U.orderStatuses = ['pending_payment', 'pending_confirmation', 'confirmed', 'proc
 U.statusLabel = s => String(s || '').replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
 // mail (SMTP optional)
 let transport;
-U.mail = async (to, subject, html) => {
+U.mail = async (to, subject, html, info={}) => {
   if (!process.env.SMTP_HOST) { console.log(`[mail skipped: SMTP not configured] to=${to} subject=${subject}`); return false; }
   try {
     transport = transport || require('nodemailer').createTransport({ host: process.env.SMTP_HOST, port: +process.env.SMTP_PORT || 587, secure: +process.env.SMTP_PORT === 465, auth: process.env.SMTP_USER ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASSWORD } : undefined });
     await transport.sendMail({ from: `"${process.env.SMTP_FROM_NAME || 'VELVIQSTONE'}" <${process.env.SMTP_FROM_EMAIL || S('email')}>`, to, subject, html });
     return true;
-  } catch (e) { console.error('mail error', e.message); return false; }
+  } catch (e) {
+    info.code=[e.code,e.responseCode].filter(v=>v&&/^[A-Z0-9_]{2,30}$/.test(String(v))).join(' ');
+    console.error('mail error',info.code||'unknown');return false;
+  }
 };
 U.smtpOn = () => !!process.env.SMTP_HOST;
 U.trackingUrl = value=>{

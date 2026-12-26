@@ -4,10 +4,9 @@ const helmet = require('helmet'), compression = require('compression'), session 
 const ctx = require('./lib/ctx'), Preview = require('./lib/preview');
 const db = require('./lib/db'), S = require('./lib/settings'), U = require('./lib/util'), M = require('./lib/media'), Shop = require('./lib/shop');
 require('../scripts/seed')();
-if(require.main===module){
-  require('./lib/customer-mail').start();
-  require('./lib/store-alerts').start();
-}
+// The hosting runtime may load the Express app through a launcher.
+require('./lib/customer-mail').start();
+require('./lib/store-alerts').start();
 const app = express();
 app.set('view engine', 'ejs'); app.set('views', path.join(__dirname, '../views')); app.set('trust proxy', 1); app.disable('x-powered-by');
 const prod = process.env.NODE_ENV === 'production';
@@ -96,6 +95,8 @@ const limiter = (max, windowMs = 15 * 60 * 1000) => rateLimit({ windowMs, max, s
 app.use(['/account/login', '/account/register', '/account/forgot', '/admin/login', '/admin/setup'], limiter(30));
 app.use(['/contact', '/grievance', '/newsletter', '/reviews'], limiter(40));
 app.use('/', require('./routes/shop'));
+require('./lib/campaigns').preferences(app);
+require('./lib/campaigns').start();
 app.use('/account', require('./routes/account'));
 app.use('/checkout/progress',limiter(100));
 app.use('/checkout', require('./routes/checkout'));

@@ -1,0 +1,27 @@
+<% const fields=addr=>[addr.line1,addr.line2,addr.landmark,addr.city,addr.state,addr.pincode,addr.country||'India'].filter(Boolean).join(', ');
+const shipping=o=>{ try{return JSON.parse(o.address)||{};}catch{return {}} };
+const addrList=typeof addrs==='undefined'?[]:addrs;
+const history=typeof orders!=='undefined'?orders:(typeof latest!=='undefined'&&latest?[latest]:[]);
+const validOrders=history.filter(o=>shipping(o).line1||o.phone||o.alt_phone);
+%>
+<div style="overflow-wrap:anywhere">
+<h3>Saved addresses (<%= addrList.length %>)</h3>
+<% if(!addrList.length){ %><p class="muted">No saved addresses.</p><% } %>
+<% for(const a of addrList){ %><div style="border-top:1px solid #dedbd2;padding:12px 0">
+<strong><%= a.label||'Address' %><%= a.is_default?' · Default':'' %></strong>
+<div><%= a.name %></div><div><%= a.phone||'No phone saved' %></div>
+<div><%= fields(a) %></div></div><% } %>
+<% if(validOrders.length){ %>
+<h3>Latest shipping details</h3>
+<% validOrders.forEach((o,i)=>{const addr=shipping(o); %>
+<% if(i===1){ %><details><summary style="cursor:pointer">Earlier shipping details</summary><% } %>
+<div style="padding:10px 0;border-top:1px solid #dedbd2">
+<small>Order <%= o.ref %></small>
+<div><strong><%= o.name||addr.name %></strong></div>
+<div><%= o.phone||addr.phone||'No phone recorded' %></div>
+<% if(o.alt_phone){ %><div>Alternate · <%= o.alt_phone %></div><% } %>
+<% if(addr.line1){ %><div><%= fields(addr) %></div><% } %>
+</div>
+<% if(i>0&&i===validOrders.length-1){ %></details><% } %>
+<% }) %><% } %>
+</div>

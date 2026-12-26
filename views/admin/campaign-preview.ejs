@@ -1,0 +1,10 @@
+<div class="grid2"><section class="card"><h3>Email preview</h3><%- html %></section>
+<section class="card"><h3><%= people.length %> eligible recipients</h3><p><%= mode %></p>
+<% if(excluded){ %><p><%= excluded %> excluded due to coupon eligibility or invalid contact details.</p><% } %>
+<details><summary style="cursor:pointer">Review email addresses</summary><div style="max-height:280px;overflow:auto"><% for(const p of people){ %><p><%= p.email %></p><% } %></div></details>
+<p>Consent and coupon eligibility are checked again before delivery. The preview expires in 30 minutes.</p>
+<form method="post" action="/admin/campaigns/<%= id %>/send">
+<input type="hidden" name="_csrf" value="<%= csrf %>">
+<button class="btn" <%= smtp?'':'disabled' %>>Send to <%= people.length %> <%= people.length===1?'subscriber':'subscribers' %></button>
+<a class="btn ghost" href="/admin/subscribers">Cancel</a></form>
+<% if(!smtp){ %><p>Configure SMTP before sending.</p><% } %></section></div>

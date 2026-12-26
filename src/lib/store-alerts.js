@@ -48,10 +48,10 @@ function progress(req,res){
   res.sendStatus(204);
 }
 function compose(a){
-  const u=a.user_id?db.prepare("SELECT name,email FROM users WHERE id=? AND role='customer' AND status='active'").get(a.user_id):null;
+  const u=a.user_id?db.prepare("SELECT name,email,created_at FROM users WHERE id=? AND role='customer' AND status='active'").get(a.user_id):null;
   if(a.user_id&&!u)return null;
   const who=u?'Customer #'+a.user_id+' · '+U.esc(u.name)+' · '+U.esc(u.email):'Guest · '+U.esc(a.email)+' (unverified)';
-  const time=new Date(a.updated.replace(' ','T')+'Z').toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})+' IST';
+  const time=new Date((a.kind==='signup'?u.created_at:a.updated).replace(' ','T')+'Z').toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})+' IST';
   const signup=a.kind==='signup';
   let subject=signup?'New customer account':'Incomplete checkout';
   let body='<p>'+who+'</p><p>'+time+'</p>';
@@ -63,9 +63,9 @@ function compose(a){
   }
   return {subject:'VELVIQSTONE · '+subject,html:'<div style="font:16px/1.5 Arial;color:#111d50"><h2>'+subject+'</h2>'+body+'</div>'};
 }
-let busy=false;
+let busy=false,started=false;
 async function drain(){
-  if(busy)return;
+  if(busy||require('./ctx').getStore()?.db)return;
   busy=true;
   try{
     const c=config(),to=recipient(c);
@@ -77,19 +77,19 @@ async function drain(){
       const a=db.prepare(`UPDATE store_alerts SET status='Sending',retry_at=datetime('now','+15 minutes'),attempts=attempts+1
         WHERE id=? AND status='Waiting' AND (kind='signup' OR updated<=datetime('now',?)) RETURNING *`).get(row.id,'-'+c.delay+' minutes');
       if(!a)continue;
-      let status='Failed';
+      let status='Failed';const info={};
       try{
         const msg=compose(a);
         if(!msg)status='Skipped';
         else if(!valid(to)||!U.smtpOn())status='Check email / SMTP';
-        else if(await U.mail({address:to},msg.subject,msg.html))status='SMTP accepted';
+        else if(await U.mail({address:to},msg.subject,msg.html,info))status='SMTP accepted';
       }catch{status='Failed'}
       if(status==='Failed'&&a.attempts<3)
         db.prepare("UPDATE store_alerts SET status='Waiting',retry_at=datetime('now','+5 minutes') WHERE id=?").run(a.id);
-      else db.prepare("UPDATE store_alerts SET status=?,email=NULL,details=NULL,retry_at=NULL WHERE id=?").run(status,a.id);
+      else db.prepare("UPDATE store_alerts SET status=?,email=NULL,details=NULL,retry_at=NULL WHERE id=?").run(status==='Failed'&&info.code?'Failed · '+info.code:status,a.id);
     }
   }catch(e){console.error('Store alert queue',e.code)}
   finally{busy=false}
 }
-function start(){void drain();setInterval(drain,15000).unref()}
+function start(){if(started)return;started=true;void drain();setInterval(drain,15000).unref()}
 module.exports={config,dashboard,save,clear,progress,start,drain};
