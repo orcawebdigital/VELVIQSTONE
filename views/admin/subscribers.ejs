@@ -1,5 +1,7 @@
 <section class="card">
 <h3>Send an offer</h3>
+<% if(access){ %><p><a href="#notice-directory">Send a manual account or order notice →</a></p><% } %>
+<% if(selected && !rows.some(r=>r.uid===selected)){ %><p>This customer has not subscribed to offers. Choose Send notice below for account or order messages.</p><% } %>
 <p>Only subscribers who opted in receive marketing emails. Each person gets a private email.</p>
 <% if(!smtp){ %><p>SMTP is not configured. You can preview a campaign, but sending is disabled.</p><% } %>
 <form class="form" method="post" action="/admin/campaigns/preview" id="offer-form">
@@ -7,7 +9,7 @@
 <div class="fgrid">
 <label>Recipients<select name="mode" required><option value="">Choose an audience</option><option value="all">All subscribers (<%= rows.length %>)</option>
 <% if(access){ %><option value="orders">Filter by delivered orders</option><% } %>
-<option value="selected">Choose individual subscribers</option></select></label>
+<option value="selected" <%= selected?'selected':'' %>>Choose individual subscribers</option></select></label>
 <label>Coupon (optional)<select name="code"><option value="">No coupon · announcement only</option>
 <% for(const c of codes){ %><option value="<%= c.code %>"><%= c.code %> · <%= c.audience %></option><% } %></select></label>
 </div>
@@ -17,12 +19,14 @@
 <label>Count<input name="orders" type="number" min="0" max="100000" value="5"></label>
 </div>
 <div data-picker style="display:none;background:#faf9f5;padding:12px;border-radius:10px">
-<label>Find subscribers<input type="search" placeholder="Search by name, email or #ID" autocomplete="off"></label>
+<label>Find customers &amp; subscribers<input type="search" placeholder="Search by name, email or #ID" autocomplete="off"></label>
 <div style="max-height:240px;overflow:auto">
 <% for(const r of rows){ %>
 <label class="chk" style="padding:8px;border-bottom:1px solid #ddd;overflow-wrap:anywhere">
-<input type="checkbox" name="people" value="<%= r.id %>"><%= r.uid?('#'+r.uid+' · '+(r.name||'Customer')+' · '):'' %><%= r.email %>
+<input type="checkbox" name="people" value="<%= r.id %>" <%= selected&&r.uid===selected?"checked":"" %>><%= r.uid?('#'+r.uid+' · '+(r.name||'Customer')+' · '):'' %><%= r.email %>
 </label><% } %>
+<% if(!rows.length){ %><p>No subscribers have opted in to offers yet.</p><% } %>
+<% for(const r of others){ %><label class="chk" style="padding:9px;flex-wrap:wrap"><input type="checkbox" disabled data-unavailable> #<%= r.uid %> · <%= r.name %> · <%= r.email %> · Not subscribed <a href="/admin/customers/<%= r.uid %>/notice">Send notice</a></label><% } %>
 </div><small data-counter aria-live="polite"></small></div>
 <label>Subject<input name="subject" required maxlength="120" placeholder="Our festive collection is here"></label>
 <label>Message<textarea name="message" maxlength="5000" rows="6" required placeholder="Describe the event, offer, dates and any minimum purchase."></textarea></label>
@@ -35,7 +39,7 @@
   picker.style.display=mode.value==='selected'?'block':'none';
   form.querySelector('[data-order-rule]').style.display=mode.value==='orders'?'flex':'none';
   form.elements.orders.disabled=mode.value!=='orders';
-  picker.querySelectorAll('input').forEach(el=>el.disabled=mode.value!=='selected');
+  picker.querySelectorAll('input').forEach(el=>el.disabled=mode.value!=='selected'||el.hasAttribute('data-unavailable'));
   picker.querySelector('[data-counter]').textContent=picker.querySelectorAll('input:checked').length+' selected';
  }
  mode.onchange=sync;picker.onchange=sync;
@@ -51,6 +55,19 @@
 <td><%= c.state %></td><td><%= c.total %></td><td><%= c.accepted %></td><td><%= c.skipped %></td><td><%= c.failed %></td><td><%= c.uncertain %></td>
 <td><% if(c.state==='Queued'){ %><form method="post" action="/admin/campaigns/<%= c.id %>/stop"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn sm ghost">Stop pending</button></form><% } %></td></tr><% } %>
 <% if(!history.length){ %><tr><td colspan="8">No campaigns sent yet.</td></tr><% } %></table></div></section>
+<% if(access){ %><section class="card" id="notice-directory" style="scroll-margin-top:100px">
+<h3>Send a manual email</h3><p>For service, order or account notices only. Use Send an offer for promotions.</p>
+<label>Find an active customer<input type="search" id="notice-search" placeholder="Name, email or #ID"></label>
+<div style="max-height:280px;overflow:auto"><% for(const r of [...others,...rows.filter(r=>r.uid)]){ %>
+<div data-contact style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding:12px 0;border-bottom:1px solid #ddd"><span>#<%= r.uid %> · <%= r.name %> · <%= r.email %></span><a href="/admin/customers/<%= r.uid %>/notice" class="btn ghost sm">Send notice</a></div>
+<% } %></div><small id="notice-count"></small></section>
+<script>
+document.getElementById('notice-search').oninput=function(){
+ let n=0;for(const row of document.querySelectorAll('[data-contact]')){
+ const match=row.textContent.toLowerCase().includes(this.value.trim().toLowerCase());row.style.display=match?'flex':'none';if(match)n++}
+ document.getElementById('notice-count').textContent=n+' matching customers';
+};
+</script><% } %>
 <h3>Opted-in subscribers</h3>
 <div class="bar"><a class="btn sm ghost" href="/admin/subscribers?export=1">Export CSV</a><span class="muted"><%= rows.length %> subscribers who opted in.</span></div><div class="card"><table><% rows.forEach(r=>{ %><tr><td><%= r.email %></td><td><%= r.created_at %></td><td><form method="post" action="/admin/subscribers/<%= r.id %>/delete"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="link danger">Remove</button></form></td></tr><% }) %></table></div>
 <div class="card"><h3>Other marketing tools</h3><p>Coupons: <a href="/admin/r/coupons">Discounts & Coupons</a> · Announcement bar and welcome popup: <a href="/admin/settings/header">Navigation & Header</a> · Promotional banners: <a href="/admin/r/home">Homepage Manager</a></p></div>

@@ -52,7 +52,10 @@ function mount(router,guard,back){
    res.set('Cache-Control','private, no-store');
    if(req.query.export)return res.type('text/csv').attachment('subscribers.csv').send(U.csv([['Email','Subscribed']].concat(rows.map(r=>[r.email,r.created_at]))));
    const codes=db.prepare("SELECT code,audience FROM coupons WHERE active=1 ORDER BY code").all();
-   res.admin('subscribers',{title:'Marketing · Email campaigns',rows,codes,access,history:history(),smtp:U.smtpOn()});
+   const selected=access?Number(req.query.customer)||0:0;
+   const others=access?db.prepare(`SELECT u.id uid,u.name,u.email FROM users u WHERE role='customer' AND status='active'
+     AND NOT EXISTS(SELECT 1 FROM subscribers s WHERE s.email=u.email AND s.consent=1) ORDER BY u.name,u.id`).all():[];
+   res.admin('subscribers',{selected,others,title:'Marketing · Email campaigns',rows,codes,access,history:history(),smtp:U.smtpOn()});
  });
  router.post('/campaigns/preview',permit,(req,res)=>{
    const b=req.body,subject=String(b.subject||'').trim(),body=String(b.message||'').trim(),code=String(b.code||'').trim();

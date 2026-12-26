@@ -92,7 +92,7 @@ app.locals.shared = shared;
 // maintenance mode
 app.use((req, res, next) => { if (S('maintenance') === '1' && !/^\/(admin|static|brand|css|js|uploads|webhooks)/.test(req.path) && !(req.user && req.user.role !== 'customer')) return res.status(503).page('error', { code: 503, message: 'We are polishing a few things. VELVIQSTONE will be back shortly.', seo: { noindex: true } }); next(); });
 const limiter = (max, windowMs = 15 * 60 * 1000) => rateLimit({ windowMs, max, standardHeaders: true, legacyHeaders: false, message: 'Too many attempts. Please try again later.' });
-app.use(['/account/login', '/account/register', '/account/forgot', '/admin/login', '/admin/setup'], limiter(30));
+app.use(['/account/delete','/account/password','/account/login', '/account/register', '/account/forgot', '/admin/login', '/admin/setup'], limiter(30));
 app.use(['/contact', '/grievance', '/newsletter', '/reviews'], limiter(40));
 app.use('/', require('./routes/shop'));
 require('./lib/campaigns').preferences(app);

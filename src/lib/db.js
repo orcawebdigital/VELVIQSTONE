@@ -123,6 +123,16 @@ db.transaction(() => {
       kind TEXT NOT NULL,coupon_id INTEGER REFERENCES coupons(id) ON DELETE CASCADE,
       status TEXT NOT NULL DEFAULT 'Queued',created_at TEXT DEFAULT CURRENT_TIMESTAMP,claimed_at TEXT
     );
+    CREATE TABLE IF NOT EXISTS service_notices(
+      token TEXT PRIMARY KEY,uid INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      author INTEGER REFERENCES users(id) ON DELETE SET NULL,recipient TEXT NOT NULL,
+      subject TEXT NOT NULL,body TEXT NOT NULL,created TEXT DEFAULT CURRENT_TIMESTAMP,
+      mail_id INTEGER UNIQUE REFERENCES customer_mail(id) ON DELETE CASCADE
+    );
+    CREATE TABLE IF NOT EXISTS customer_receipts(
+      mail_id INTEGER PRIMARY KEY REFERENCES customer_mail(id) ON DELETE CASCADE,
+      message_id TEXT,smtp_code TEXT,recipient TEXT,recorded TEXT DEFAULT CURRENT_TIMESTAMP
+    );
     CREATE INDEX IF NOT EXISTS mail_queue_pending ON customer_mail(status,id);
     CREATE INDEX IF NOT EXISTS mail_customer ON customer_mail(user_id,id);
     CREATE TRIGGER IF NOT EXISTS email_new_coupon AFTER INSERT ON coupon_recipients BEGIN

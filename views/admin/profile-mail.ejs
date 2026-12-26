@@ -3,10 +3,10 @@
 <p>New account alerts go to <strong><%= mailStatus.to %></strong> · <a href="/admin/notifications">Notification settings</a></p>
 <% if(!mailStatus.smtp){ %><p>SMTP is not configured.</p><% } %>
 <div style="overflow:auto"><table><tr><th>Message</th><th>Latest request (IST)</th><th>Status</th><th></th></tr>
-<% for(const [key,label] of [['welcome','Customer welcome'],['signup','Owner · new account'],['login','Customer sign-in']]){const m=mailStatus[key];const off=key==='signup'&&!mailStatus.on; %>
+<% for(const [key,label] of [['welcome','Customer welcome'],['signup','Owner · new account'],['login','Customer sign-in'],['notice','Manual notice']]){const m=mailStatus[key];const off=key==='signup'&&!mailStatus.on; %>
 <tr><td><%= label %></td><td><%= m?new Date(m.created_at.replace(' ','T')+'Z').toLocaleString('en-IN',{timeZone:'Asia/Kolkata'}):'—' %></td>
-<td><%= off?'Alerts off':m?.status||'No recent record' %><%= m?.status==='Waiting'&&m.attempts?' · retry scheduled':'' %></td>
-<td><% if(key!=='login'&&u.status==='active'&&!off&&mailStatus.smtp){ %>
+<td><%= off?'Alerts off':m?.status||'No recent record' %><%= m?.status==='Waiting'&&m.attempts?' · retry scheduled':'' %><% if(m?.message_id){ %><details><summary style="cursor:pointer">Delivery details</summary><small style="overflow-wrap:anywhere">To <%= m.recipient %><br>SMTP <%= m.smtp_code||'accepted' %><br>Message ID <%= m.message_id %></small></details><% } %></td>
+<td><% if(['welcome','signup'].includes(key)&&u.status==='active'&&!off&&mailStatus.smtp){ %>
 <form action="/admin/customers/<%= u.id %>/profile-mail" method="post"><input name="_csrf" type="hidden" value="<%= csrf %>"><button class="btn sm ghost" name="kind" value="<%= key %>" <%= ['Waiting','Queued','Sending'].includes(m?.status)?'disabled':'' %>><%= key==='welcome'?'Send welcome email':'Send owner alert' %></button></form>
 <% } %></td></tr><% } %></table></div>
 <small>SMTP accepted means the mail server accepted the message. Inbox delivery is not confirmed. Owner alerts are shown for seven days.</small>

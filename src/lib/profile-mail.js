@@ -1,9 +1,9 @@
 const db=require('./db'),U=require('./util'),customer=require('./customer-mail'),alerts=require('./store-alerts');
 function status(uid){
   const signup=db.prepare("SELECT updated AS created_at,status,attempts FROM store_alerts WHERE kind='signup' AND user_id=? ORDER BY id DESC LIMIT 1").get(uid);
-  const last=kind=>db.prepare('SELECT status,created_at FROM customer_mail WHERE user_id=? AND kind=? ORDER BY id DESC LIMIT 1').get(uid,kind);
+  const last=kind=>db.prepare('SELECT m.status,m.created_at,r.message_id,r.recipient,r.smtp_code FROM customer_mail m LEFT JOIN customer_receipts r ON r.mail_id=m.id WHERE m.user_id=? AND m.kind=? ORDER BY m.id DESC LIMIT 1').get(uid,kind);
   const cfg=alerts.dashboard();
-  return {welcome:last('Welcome'),login:last('Sign-in'),signup,to:cfg.to,on:cfg.signup,smtp:U.smtpOn()};
+  return {notice:last('Notice'),welcome:last('Welcome'),login:last('Sign-in'),signup,to:cfg.to,on:cfg.signup,smtp:U.smtpOn()};
 }
 function send(req,res){
   const uid=Number(req.params.id),kind=req.body.kind;

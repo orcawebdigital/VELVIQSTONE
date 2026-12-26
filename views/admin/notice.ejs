@@ -1,0 +1,20 @@
+<section class="card" style="max-width:780px">
+<p>To <strong><%= u.name||'Customer' %></strong> · <%= u.email %></p>
+<% if(!draft){ %>
+<p>Use this form for a personal service message about an order, delivery or account. For promotions, <a href="/admin/subscribers?customer=<%= u.id %>">create an offer</a>.</p>
+<form class="form" method="post" action="/admin/customers/<%= u.id %>/notice/preview">
+<input type="hidden" name="_csrf" value="<%= csrf %>">
+<label>Subject<input name="subject" maxlength="120" required placeholder="An update on your order"></label>
+<label>Message<textarea name="message" rows="9" maxlength="5000" required></textarea></label>
+<button class="btn">Preview email</button></form>
+<% }else{ %>
+<article style="padding:22px;border:1px solid #dedbd3;color:#111d50;overflow-wrap:anywhere"><strong>VELVIQSTONE</strong>
+<h2><%= draft.subject %></h2><p style="white-space:pre-wrap"><%= draft.body %></p></article>
+<p>Only the customer shown above will receive this email.</p>
+<form method="post" action="/admin/customers/<%= u.id %>/notice/send">
+<input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="token" value="<%= draft.token %>">
+<button class="btn" <%= smtp?'':'disabled' %>>Send email</button>
+<a class="btn ghost" href="/admin/customers/<%= u.id %>/notice">Start over</a></form>
+<% if(!smtp){ %><p>SMTP is not configured.</p><% } %>
+<% } %>
+<p><a href="/admin/customers/<%= u.id %>">Back to customer</a></p></section>

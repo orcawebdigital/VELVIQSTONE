@@ -23,7 +23,12 @@ async function deliver(m){
   if(!u||!/^\S+@\S+\.\S+$/.test(u.email)||/[,;<>]/.test(u.email))return 'Invalid or inactive account';
   const time=new Date((m.kind==='Welcome'?u.created_at:m.created_at).replace(' ','T')+'Z').toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})+' IST';
   let subject,body;
-  if(m.kind==='Coupon'){
+  if(m.kind==='Notice'){
+    const n=db.prepare('SELECT subject,body,recipient FROM service_notices WHERE mail_id=? AND uid=?').get(m.id,m.user_id);
+    if(!n||n.recipient!==u.email)return 'Skipped · recipient changed';
+    subject=n.subject;
+    body='<h2>'+U.esc(subject)+'</h2><p>'+U.esc(n.body).replace(/\r?\n/g,'<br>')+'</p>';
+  }else if(m.kind==='Coupon'){
     const c=offer(m.user_id,m.coupon_id);
     if(!c)return 'Skipped · unavailable';
     subject='Your VELVIQSTONE coupon';
@@ -33,11 +38,16 @@ async function deliver(m){
   }else{
     const welcome=m.kind==='Welcome';
     subject=welcome?'Welcome to VELVIQSTONE':'New sign-in to VELVIQSTONE';
-    body='<p>'+(welcome?'A VELVIQSTONE account was created with this email':'Your account was signed in')+' on '+time+'.</p><p>If this was you, no action is needed. Otherwise, visit velviqstone.com directly to secure your account or contact support.</p>';
+    body=welcome?'<h2>Welcome to VELVIQSTONE!</h2><p>Your account is ready. Sign in to view orders, saved addresses and coupons.</p><p>Account created on '+time+'.</p><p>If you did not create this account, contact our support team.</p>':'<p>'+'Your account was signed in'+' on '+time+'.</p><p>If this was you, no action is needed. Otherwise, visit velviqstone.com directly to secure your account or contact support.</p>';
   }
   if(!U.smtpOn())return 'SMTP not configured';
-  const info={};
+  const info={text:'VELVIQSTONE\n\n'+body.replace(/<br\s*\/?>|<\/(?:p|h2)>/gi,'\n').replace(/<[^>]+>/g,'').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&#39;/g,"'").replace(/&quot;/g,'"').replace(/&amp;/g,'&')};
   const ok=await U.mail({address:u.email},subject,'<div style="font:16px/1.6 Arial;color:#111d50"><strong>VELVIQSTONE</strong>'+body+'</div>',info);
+  if(ok){
+    try{db.prepare('INSERT OR REPLACE INTO customer_receipts(mail_id,message_id,smtp_code,recipient) VALUES(?,?,?,?)')
+        .run(m.id,info.messageId||'',info.reply||'',u.email);}
+    catch(e){console.error('Mail receipt unavailable',e.code);}
+  }
   return ok?'SMTP accepted':'Failed · '+(info.code||'check SMTP logs');
 }
 let busy=false,started=false;

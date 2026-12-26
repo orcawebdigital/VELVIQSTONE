@@ -24,9 +24,29 @@ const done = async (req, res, r) => { if (r.error) { res.flash('err', r.error); 
 const gRedirect = res => `${res.locals.baseUrl}/account/google/callback`;
 router.get('/google', (req, res) => {
   if (!Auth.methods().google) { res.flash('err', 'Google sign-in is not available right now.'); return res.redirect('/account/login'); }
+  delete req.session.deleteChallenge;
   const g = Auth.googleUrl(gRedirect(res)); req.session.gstate = g.state; req.session.gnonce = g.nonce; res.redirect(g.url);
 });
 router.get('/google/callback', async (req, res) => {
+  // A deletion challenge must never create an account or switch the signed-in user.
+  const challenge=req.session.deleteChallenge;
+  if(challenge){
+    delete req.session.deleteChallenge;
+    delete req.session.deleteProof;
+    const {code,state,error}=req.query;
+    if(!req.user||req.user.role!=='customer'||req.user.id!==challenge.uid||
+        challenge.until<Date.now()||error||typeof code!=='string'||typeof state!=='string'||!Auth.safeEq(challenge.state,state))
+      return deletionError(res,'Verification cancelled or expired. Your account is unchanged.');
+    try{
+      const identity=await Auth.googleExchange(code,gRedirect(res),challenge.nonce);
+      if(!identity.sub||identity.sub!==req.user.google_id||identity.email!==req.user.email.toLowerCase())
+        return deletionError(res,'Choose the same Google account that you used to sign in.');
+      req.session.deleteProof={uid:req.user.id,sub:identity.sub,until:Date.now()+5*60*1000};
+      return res.redirect('/account/profile#delete-account');
+    }catch{
+      return deletionError(res,'Google verification failed. Please try again.');
+    }
+  }
   const { state, code, error } = req.query, st = req.session.gstate, nonce = req.session.gnonce; delete req.session.gstate; delete req.session.gnonce;
   if (error || !code || !st || !Auth.safeEq(st, state || '')) { res.flash('err', error === 'access_denied' ? 'Google sign-in was cancelled.' : 'Google sign-in could not be verified. Please try again.'); return res.redirect('/account/login'); }
   try { const g = await Auth.googleExchange(String(code), gRedirect(res), nonce); await done(req, res, Auth.userFor(g.email, { name: g.name, googleId: g.sub, avatar: g.picture })); }
@@ -54,7 +74,29 @@ router.post('/forgot', (req, res) => { const u = db.prepare("SELECT * FROM users
 router.get('/reset/:t', (req, res) => { const u = db.prepare('SELECT id FROM users WHERE role=\'customer\' AND status=\'active\' AND reset_token=? AND reset_expires>?').get(req.params.t, Date.now()); if (!u) { res.flash('err', 'This reset link is invalid or has expired.'); return res.redirect('/account/forgot'); } res.page('account/reset', { t: req.params.t, seo: { noindex: true, title: 'Reset password' } }); });
 router.post('/reset/:t', (req, res) => { const u = db.prepare('SELECT id FROM users WHERE role=\'customer\' AND status=\'active\' AND reset_token=? AND reset_expires>?').get(req.params.t, Date.now()); if (!u || String(req.body.password || '').length < 8 || req.body.password !== req.body.password2) { res.flash('err', 'Passwords must match and be at least 8 characters, and the link must still be valid.'); return res.redirect('/account/reset/' + req.params.t); }
   db.prepare('UPDATE users SET password_hash=?, verified=1, verify_token=NULL, reset_token=NULL, reset_expires=NULL WHERE id=?').run(bcrypt.hashSync(req.body.password, 11), u.id); db.prepare("DELETE FROM sessions WHERE json_valid(sess) AND json_extract(sess,'$.uid')=?").run(u.id); res.flash('ok', 'Password updated. Please sign in.'); res.redirect('/account/login'); });
+function deletionError(res,msg){
+  res.flash('err',msg);
+  return res.redirect('/account/profile');
+}
+function googleVerified(req){
+  const proof=req.session.deleteProof;
+  return !!(proof&&req.user.google_id&&proof.uid===req.user.id&&proof.sub===req.user.google_id&&proof.until>Date.now());
+}
+function correctPassword(u,value){
+  return typeof value==='string' && value.length>0 && typeof u.password_hash==='string' &&
+    u.password_hash.length>0 && bcrypt.compareSync(value,u.password_hash);
+}
 router.use(need);
+router.post('/delete/google',(req,res)=>{
+  if(req.user.role!=='customer')return res.sendStatus(403);
+  if(req.user.delete_requested)return res.redirect('/account/profile#delete-account');
+  if(!req.user.google_id||!Auth.methods().google)
+    return deletionError(res,'Google sign-in is unavailable. Use Forgot password to set a store password.');
+  const g=Auth.googleUrl(gRedirect(res));
+  delete req.session.gstate;delete req.session.gnonce;delete req.session.deleteProof;
+  req.session.deleteChallenge={uid:req.user.id,state:g.state,nonce:g.nonce,until:Date.now()+5*60*1000};
+  res.redirect(g.url);
+});
 router.get('/coupons',(req,res)=>{
   const requests=db.prepare('SELECT state,note,created_at FROM coupon_requests WHERE user_id=? ORDER BY id DESC LIMIT 10').all(req.user.id);
   const cart=req.session.cart||[];
@@ -89,10 +131,22 @@ router.post('/orders/:ref/return', own, (req, res) => { const o = req.order; con
   const inWin = o.status === 'delivered' && o.delivered_at && (Date.now() - new Date(o.delivered_at.replace(' ', 'T') + 'Z').getTime()) < win * 864e5; if (!inWin) { res.flash('err', `Return requests must be made within ${win} days of delivery. Please contact support if you need help.`); return res.redirect('/account/orders/' + o.ref); }
   if (!reasons.includes(req.body.reason) || !String(req.body.details || '').trim()) { res.flash('err', 'Please choose a reason and describe the issue.'); return res.redirect('/account/orders/' + o.ref); }
   db.prepare('INSERT INTO returns(order_id,user_id,reason,details) VALUES(?,?,?,?)').run(o.id, req.user.id, req.body.reason, String(req.body.details).slice(0, 2000)); Shop.setStatus(o.id, 'return_requested', 'Return requested: ' + req.body.reason, 'customer'); res.flash('ok', 'Your return request has been submitted. We will review it and get back to you.'); res.redirect('/account/orders/' + o.ref); });
-router.get('/profile', (req, res) => res.set('Cache-Control','private, no-store').page('account/profile', { addrs:db.prepare('SELECT * FROM addresses WHERE user_id=? ORDER BY is_default DESC,id DESC').all(req.user.id),latest:db.prepare('SELECT name,phone,alt_phone,address,ref FROM orders WHERE user_id=? AND address IS NOT NULL ORDER BY id DESC LIMIT 1').get(req.user.id),seo: { title: 'My Profile', noindex: true } }));
+router.get('/profile', (req, res) => res.set('Cache-Control','private, no-store').page('account/profile', { googleVerified:googleVerified(req),googleEnabled:Auth.methods().google,addrs:db.prepare('SELECT * FROM addresses WHERE user_id=? ORDER BY is_default DESC,id DESC').all(req.user.id),latest:db.prepare('SELECT name,phone,alt_phone,address,ref FROM orders WHERE user_id=? AND address IS NOT NULL ORDER BY id DESC LIMIT 1').get(req.user.id),seo: { title: 'My Profile', noindex: true } }));
 router.post('/profile', (req, res) => { const b = req.body; if (b.name) db.prepare('UPDATE users SET name=?, phone=?, marketing=? WHERE id=?').run(String(b.name).slice(0, 80), String(b.phone || '').slice(0, 20), b.marketing ? 1 : 0, req.user.id); if (b.marketing) db.prepare('INSERT OR IGNORE INTO subscribers(email) VALUES(?)').run(req.user.email); else db.prepare('DELETE FROM subscribers WHERE email=?').run(req.user.email); res.flash('ok', 'Profile updated.'); res.redirect('/account/profile'); });
-router.post('/password', (req, res) => { const b = req.body; if (!bcrypt.compareSync(b.current || '', req.user.password_hash) || String(b.password || '').length < 8 || b.password !== b.password2) { res.flash('err', 'Check your current password. New passwords must match and be at least 8 characters.'); return res.redirect('/account/profile'); } db.prepare('UPDATE users SET password_hash=? WHERE id=?').run(bcrypt.hashSync(b.password, 11), req.user.id); res.flash('ok', 'Password changed.'); res.redirect('/account/profile'); });
-router.post('/delete', (req, res) => { if (!bcrypt.compareSync(req.body.password || '', req.user.password_hash)) { res.flash('err', 'Password is incorrect.'); return res.redirect('/account/profile'); } db.prepare('UPDATE users SET delete_requested=1 WHERE id=?').run(req.user.id); U.mail(S('email'), 'Account deletion request', `<p>${U.esc(req.user.email)} requested account deletion.</p>`); res.flash('ok', 'Your deletion request has been sent. We will process it after checking pending orders, as required by law.'); res.redirect('/account/profile'); });
+router.post('/password', (req, res) => { const b = req.body; if (!correctPassword(req.user,b.current) || String(b.password || '').length < 8 || b.password !== b.password2) { res.flash('err', 'Check your current password. New passwords must match and be at least 8 characters.'); return res.redirect('/account/profile'); } db.prepare('UPDATE users SET password_hash=? WHERE id=?').run(bcrypt.hashSync(b.password, 11), req.user.id); res.flash('ok', 'Password changed.'); res.redirect('/account/profile'); });
+router.post('/delete',(req,res)=>{
+  const u=req.user;
+  if(u.role!=='customer')return res.sendStatus(403);
+  if(u.delete_requested)return res.redirect('/account/profile#delete-account');
+  const verified=req.body.method==='google'?googleVerified(req):correctPassword(u,req.body.password);
+  delete req.session.deleteProof;
+  if(!verified)return deletionError(res,u.password_hash?'Confirm your current store password.':'Verify your Google account before requesting deletion.');
+  if(req.body.confirm!=='yes')return deletionError(res,'Please confirm your deletion request.');
+  const saved=db.prepare("UPDATE users SET delete_requested=1 WHERE id=? AND role='customer' AND coalesce(delete_requested,0)=0").run(u.id);
+  if(saved.changes)void U.mail(S('email'),'Account deletion request','<p>Customer #'+u.id+' ('+U.esc(u.email)+') requested account deletion. Review the request in Customers.</p>');
+  res.flash('ok','Your request is pending admin review. Your account has not been deleted.');
+  return res.redirect('/account/profile#delete-account');
+});
 router.get('/addresses', (req, res) => res.page('account/addresses', { addrs: db.prepare('SELECT * FROM addresses WHERE user_id=? ORDER BY is_default DESC,id').all(req.user.id), seo: { title: 'Saved Addresses', noindex: true } }));
 router.post('/addresses', (req, res) => { const b = req.body; if (!b.name || !b.line1 || !b.city || !U.states.includes(b.state) || !/^[1-9]\d{5}$/.test(b.pincode || '')) { res.flash('err', 'Please complete all address fields with a valid PIN code.'); return res.redirect('/account/addresses'); } const first = !db.prepare('SELECT 1 FROM addresses WHERE user_id=?').get(req.user.id);
   if (b.is_default) db.prepare('UPDATE addresses SET is_default=0 WHERE user_id=?').run(req.user.id); db.prepare('INSERT INTO addresses(user_id,label,name,phone,line1,line2,landmark,city,state,pincode,is_default) VALUES(?,?,?,?,?,?,?,?,?,?,?)').run(req.user.id, b.label || 'Home', b.name, b.phone || '', b.line1, b.line2 || '', b.landmark || '', b.city, b.state, b.pincode, b.is_default || first ? 1 : 0); res.flash('ok', 'Address saved.'); res.redirect('/account/addresses'); });
