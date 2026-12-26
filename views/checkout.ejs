@@ -22,6 +22,7 @@ const sel=[pre,f.method,'razorpay','cod','whatsapp'].find(k=>['razorpay','cod','
 <div class="coupon co-promo" data-check-coupon data-applied="<%= t.coupon?t.coupon.code:'' %>">
 <input type="text" aria-label="Coupon code" placeholder="Coupon code" autocomplete="off" value="<%= t.coupon?t.coupon.code:'' %>" <%= t.coupon?'readonly':'' %>>
 <button type="button" class="btn sm"><%= t.coupon?'Remove':'Apply' %></button></div>
+<%- include("partials/my-coupons") %>
 <small id="coNotice" role="status"><%= t.couponError||'' %></small>
 <input type="hidden" name="review_total" value="<%= t.total %>"><input type="hidden" name="review_coupon" value="<%= t.coupon?t.coupon.code:'' %>">
 <div class="sum"><span>Subtotal</span><b id="coSub"><%= U.rupees(t.subtotal) %></b></div>

@@ -1,0 +1,64 @@
+<details id="order-filter" style="padding:12px;background:#faf8f2;border-radius:9px;margin:10px 0">
+<summary style="cursor:pointer;font-weight:600">Find customers by order count</summary>
+<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin:12px 0">
+<label>Count<select data-mode><option value="delivered">Delivered only</option><option value="confirmed">Confirmed through delivered</option></select></label>
+<label>Compare<select data-op><option value="above">More than</option><option value="min">At least</option></select></label>
+<label>Orders<input type="number" data-count value="5" style="max-width:100px"></label>
+<button type="button" class="btn sm" data-find>Find customers</button></div>
+<p data-status role="status"></p>
+<div data-results hidden>
+<label class="chk"><input type="checkbox" data-all> Select all matches</label>
+<div data-rows style="max-height:210px;overflow:auto;margin:10px 0"></div>
+<button type="button" class="btn sm" data-add-ids>Add selected to recipients</button>
+</div>
+<p>Only the IDs saved above receive this coupon. Run the filter again to add later matches.</p>
+</details>
+<script>
+(()=>{
+  const root=document.getElementById('order-filter'),form=root.closest('form'),get=s=>root.querySelector(s);
+  const status=get('[data-status]'),list=get('[data-rows]'),all=get('[data-all]'),results=get('[data-results]');
+  let version=0;
+  function clear(){version++;results.hidden=true;list.replaceChildren();status.textContent='';all.checked=false;}
+  for(const el of root.querySelectorAll('select,[data-count]'))el.oninput=clear;
+  get('[data-find]').onclick=async()=>{
+    clear();const token=version,n=get('[data-count]').value;
+    if(!/^\d+$/.test(n)){status.textContent='Enter a whole number of orders.';return;}
+    status.textContent='Finding customers…';
+    try{
+      const query=new URLSearchParams({n,op:get('[data-op]').value,mode:get('[data-mode]').value});
+      const response=await fetch('/admin/coupon-customers?'+query);
+      if(!response.ok)throw Error();
+      const rows=await response.json();if(token!==version)return;
+      status.textContent=rows.length+' matching customers';
+      for(const r of rows){
+        const label=document.createElement('label'),input=document.createElement('input');
+        label.className='chk';input.type='checkbox';input.value='#'+r.id;
+        label.append(input,' #'+r.id+' · '+(r.name||'Customer')+' · '+r.orders+' orders');list.append(label);
+      }
+      results.hidden=!rows.length;
+    }catch{if(token===version)status.textContent='Could not load customers. Try again.';}
+  };
+  all.onchange=()=>list.querySelectorAll('input').forEach(i=>i.checked=all.checked);
+  list.onchange=()=>all.checked=!list.querySelector('input:not(:checked)');
+  form.addEventListener('submit',e=>{
+    if(list.querySelector('input:checked')){
+      e.preventDefault();root.open=true;
+      status.textContent='Click Add selected to recipients before saving, or clear your selection.';
+      status.scrollIntoView({block:'center'});
+    }else if(form.elements.recipients.value.trim() && form.elements.audience.value!=='personal'){
+      e.preventDefault();root.open=true;
+      status.textContent='Choose Selected customers only, or clear the recipient list.';
+      status.scrollIntoView({block:'center'});
+    }
+  });
+  get('[data-add-ids]').onclick=()=>{
+    const ids=[...list.querySelectorAll('input:checked')].map(i=>i.value);
+    if(!ids.length){status.textContent='Select at least one customer.';return;}
+    const field=form.elements.recipients;
+    field.value=[...new Set([...field.value.split(/[,;\s]+/).filter(Boolean),...ids])].join(', ');
+    form.elements.audience.value='personal';
+    clear();
+    status.textContent='Selection added. Review the recipients above and click Save.';
+  };
+})();
+</script>

@@ -52,6 +52,26 @@ router.get('/reset/:t', (req, res) => { const u = db.prepare('SELECT id FROM use
 router.post('/reset/:t', (req, res) => { const u = db.prepare('SELECT id FROM users WHERE role=\'customer\' AND status=\'active\' AND reset_token=? AND reset_expires>?').get(req.params.t, Date.now()); if (!u || String(req.body.password || '').length < 8 || req.body.password !== req.body.password2) { res.flash('err', 'Passwords must match and be at least 8 characters, and the link must still be valid.'); return res.redirect('/account/reset/' + req.params.t); }
   db.prepare('UPDATE users SET password_hash=?, verified=1, verify_token=NULL, reset_token=NULL, reset_expires=NULL WHERE id=?').run(bcrypt.hashSync(req.body.password, 11), u.id); db.prepare("DELETE FROM sessions WHERE json_valid(sess) AND json_extract(sess,'$.uid')=?").run(u.id); res.flash('ok', 'Password updated. Please sign in.'); res.redirect('/account/login'); });
 router.use(need);
+router.get('/coupons',(req,res)=>{
+  const requests=db.prepare('SELECT state,note,created_at FROM coupon_requests WHERE user_id=? ORDER BY id DESC LIMIT 10').all(req.user.id);
+  const cart=req.session.cart||[];
+  const t=Shop.totals(cart,req.session.coupon,req.user,req.user.email);
+  const offers=Shop.wallet(null,req.user).map(o=>({...o,reason:!t.lines.length?'Add items to your bag':Shop.couponCheck(o.code,t.lines,req.user,req.user.email).error}));
+  res.set('Cache-Control','private, no-store').page('account/coupons',{offers,requests,applied:t.coupon?.code,seo:{title:'My Coupons',noindex:true}});
+});
+router.post('/coupons/apply',(req,res)=>{
+  const result=Shop.couponCheck(req.body.code,Shop.cartLines(req.session.cart||[]),req.user,req.user.email);
+  if(result.error){res.flash('err',result.error);return res.redirect('/account/coupons');}
+  req.session.coupon=result.coupon.code;
+  res.redirect('/cart');
+});
+router.post('/coupons/request',(req,res)=>{
+  if(req.user.role!=='customer')return res.sendStatus(403);
+  const note=String(req.body.note||'').trim().slice(0,250);
+  const result=db.prepare('INSERT OR IGNORE INTO coupon_requests(user_id,note) VALUES(?,?)').run(req.user.id,note);
+  res.flash('ok',result.changes?'Request sent. Check back here for a reply.':'Your request is already pending.');
+  res.redirect('/account/coupons');
+});
 const orders = u => db.prepare('SELECT * FROM orders WHERE user_id=? ORDER BY id DESC').all(u.id);
 router.get('/', (req, res) => { const os = orders(req.user); res.page('account/index', { os: os.slice(0, 3), n: os.length, wish: db.prepare('SELECT COUNT(*) n FROM wishlist WHERE user_id=?').get(req.user.id).n, seo: { title: 'My Account | VELVIQSTONE', noindex: true } }); });
 router.get('/orders', (req, res) => res.page('account/orders', { os: orders(req.user).map(o => ({ ...o, items: JSON.parse(o.items) })), seo: { title: 'My Orders', noindex: true } }));

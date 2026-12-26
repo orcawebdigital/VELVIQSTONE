@@ -1,0 +1,23 @@
+<% const offers=t.wallet||[]; %>
+<details class="vs-wallet" style="margin:6px 0 10px;font-size:13px;text-align:left;color:#121d50">
+  <summary style="cursor:pointer;font-weight:600;padding:5px 0;width:fit-content">
+    <svg width="15" height="15" style="vertical-align:-3px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M3 4h18v5a3 3 0 0 0 0 6v5H3v-5a3 3 0 0 0 0-6Z"/><path d="m9 15 6-6M9 9h1m4 6h1"/></svg>
+    <%= user?'My coupons':'View coupons' %> (<%= offers.length %>)
+  </summary>
+  <div style="max-height:min(230px,32vh);overflow:auto;overscroll-behavior:contain">
+    <% if(!user){ %><p style="margin:5px 0"><a href="/account/login" style="text-decoration:underline">Sign in</a> for personal coupons.</p><% } %>
+    <% if(!offers.length){ %><p style="margin:5px 0">No coupons match this bag yet.</p><% } %>
+    <% for(const offer of offers){ const applied=t.coupon?.code===offer.code; %>
+    <div style="display:flex;gap:10px;align-items:center;justify-content:space-between;background:#fcf9f2;border:1px dashed #c6ab70;border-radius:9px;padding:10px;margin:5px 0">
+      <div style="min-width:0;overflow-wrap:anywhere;line-height:1.5">
+        <% if(offer.kind){ %><div style="font-size:11px;color:#73521c;text-transform:uppercase;letter-spacing:.08em"><%= offer.kind %></div><% } %>
+        <strong><%= offer.code %></strong> · <%= offer.label %>
+        <% if(offer.discount){ %><div style="color:#256244">Save <%= U.rupees(offer.discount) %></div><% } %>
+        <% if(offer.description){ %><div><%= offer.description %></div><% } %>
+        <% if(offer.ends){ %><div style="font-size:11px">Until <%= offer.ends %> IST</div><% } %>
+      </div>
+      <button type="button" data-pick-code="<%= offer.code %>" style="flex:none;border:1px solid #162354;background:<%= applied?'#eef6ec':'white' %>;color:#162354;border-radius:7px;padding:8px 10px;font:inherit;font-weight:600;cursor:pointer" <%= applied?'disabled':'' %>><%= applied?'Applied':t.coupon?'Switch':'Apply' %></button>
+    </div>
+    <% } %>
+  </div>
+</details>

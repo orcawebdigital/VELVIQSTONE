@@ -64,6 +64,57 @@ for (const sql of ['ALTER TABLE users ADD COLUMN google_id TEXT', 'ALTER TABLE u
 for(const field of ['np_booking TEXT','np_label TEXT','np_state TEXT','np_checked INTEGER']){
   if(!db.prepare('PRAGMA table_info(orders)').all().some(c=>c.name===field.split(' ')[0])) db.exec('ALTER TABLE orders ADD COLUMN '+field);
 }
+// Keep existing codes public. Welcome grants are recorded once at account creation,
+ // including Google signup. A later login never grants a second welcome code.
+db.transaction(() => {
+  if (!db.prepare('PRAGMA table_info(coupons)').all().some(c=>c.name==='audience'))
+    db.exec("ALTER TABLE coupons ADD COLUMN audience TEXT NOT NULL DEFAULT 'public'");
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS coupon_requests(
+      id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      note TEXT NOT NULL DEFAULT '', state TEXT NOT NULL DEFAULT 'pending',
+      coupon_id INTEGER REFERENCES coupons(id) ON DELETE SET NULL,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP, reviewed_at TEXT
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS one_pending_request ON coupon_requests(user_id) WHERE state='pending';
+    CREATE INDEX IF NOT EXISTS coupon_history_lookup ON coupon_usage(coupon_id,user_id);
+    CREATE TABLE IF NOT EXISTS coupon_recipients(
+      coupon_id INTEGER NOT NULL REFERENCES coupons(id) ON DELETE CASCADE,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      PRIMARY KEY(coupon_id,user_id)
+    );
+    CREATE TABLE IF NOT EXISTS coupon_switches(scope TEXT PRIMARY KEY, enabled INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS coupon_exceptions(
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      coupon_id INTEGER NOT NULL REFERENCES coupons(id) ON DELETE CASCADE,
+      state TEXT NOT NULL CHECK(state IN ('disabled','revoked')), PRIMARY KEY(user_id,coupon_id)
+    );
+    CREATE TABLE IF NOT EXISTS coupon_events(
+      id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      code TEXT NOT NULL, action TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE INDEX IF NOT EXISTS customer_coupon_events ON coupon_events(user_id,id);
+    CREATE TRIGGER IF NOT EXISTS coupon_granted AFTER INSERT ON coupon_recipients BEGIN
+      INSERT INTO coupon_events(user_id,code,action)
+      SELECT NEW.user_id,code,'Assigned' FROM coupons WHERE id=NEW.coupon_id;
+    END;
+    CREATE TRIGGER IF NOT EXISTS coupon_unassigned AFTER DELETE ON coupon_recipients BEGIN
+      INSERT INTO coupon_events(user_id,code,action)
+      SELECT OLD.user_id,code,'Removed' FROM coupons WHERE id=OLD.coupon_id AND EXISTS(SELECT 1 FROM users WHERE id=OLD.user_id);
+    END;
+    DROP TRIGGER IF EXISTS coupon_on_signup;
+    CREATE TRIGGER coupon_on_signup AFTER INSERT ON users
+    WHEN NEW.role='customer' AND NOT EXISTS
+      (SELECT 1 FROM coupon_switches WHERE scope IN ('all','welcome') AND enabled=0) BEGIN
+      INSERT INTO coupon_recipients(coupon_id,user_id)
+      SELECT id, NEW.id FROM coupons WHERE audience='welcome' AND active=1
+        AND (coalesce(starts_at,'')='' OR substr(replace(starts_at,'T',' '),1,16)<=strftime('%Y-%m-%d %H:%M','now'))
+        AND (coalesce(ends_at,'')='' OR substr(replace(ends_at,'T',' '),1,16)>=strftime('%Y-%m-%d %H:%M','now'))
+        AND (usage_limit=0 OR used<usage_limit);
+    END;
+  `);
+})();
+
 // Live-preview support: inside a preview request every `db.*` call goes to a private in-memory copy, so drafts never touch real data.
 const ctx = require('./ctx');
 module.exports = new Proxy(db, {

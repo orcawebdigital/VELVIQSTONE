@@ -1,0 +1,17 @@
+<div class="bar"><a href="/admin/customers/<%= u.id %>">← Customer #<%= u.id %></a> <a href="/admin/r/coupons">Discounts &amp; Coupons</a></div>
+<section class="card"><h3><%= u.name||u.email %></h3><p><%= u.email %></p>
+<p>Assign a personal offer or change access for this customer only. Enable and Restore keep previous use counts and expiry dates.</p>
+<div style="overflow:auto"><table><tr><th>Coupon</th><th>Audience</th><th>Account access</th><th>Uses</th><th>Actions</th></tr>
+<% for(const c of rows){ %><tr><td><strong><%= c.code %></strong><br>
+<small><%= !c.active?'Inactive':c.paused?'Group paused':c.expired?'Expired':c.usage_limit && c.used>=c.usage_limit?'Limit reached':c.per_user && c.uses>=c.per_user?'Used up':'' %></small></td>
+<td><%= scopes[c.audience] %></td><td><%= !c.assigned?'Not assigned':c.state||'Enabled' %></td><td><%= c.uses %></td>
+<td><form method="post" action="/admin/customers/<%= u.id %>/coupons" style="display:flex;gap:6px">
+<input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="coupon_id" value="<%= c.id %>">
+<% for(const action of c.actions){ %><button class="btn sm <%= action==='Revoke'?'ghost':'' %>" name="action" value="<%= action %>"><%= action %></button><% } %>
+</form></td></tr><% } %></table></div>
+<small>Public codes are also available to guests. Use personal coupons for account-only offers.</small></section>
+<section class="card"><h3>Coupon history</h3>
+<% if(!events.length){ %>No activity yet.<% }else{ %>
+<table><tr><th>When (IST)</th><th>Coupon</th><th>Activity</th></tr>
+<% for(const ev of events.slice(0,50)){ %><tr><td><%= new Date(ev.created_at.replace(' ','T')+'Z').toLocaleString('en-IN',{timeZone:'Asia/Kolkata'}) %></td><td><%= ev.code %></td><td><%= ev.action %></td></tr><% } %></table>
+<% } %><div class="bar"><% if(page>1){ %><a href="?page=<%= page-1 %>">Newer</a><% } %><% if(events.length>50){ %><a href="?page=<%= page+1 %>">Older</a><% } %></div></section>

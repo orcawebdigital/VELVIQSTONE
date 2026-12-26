@@ -1,0 +1,24 @@
+<section class="phead sec-dark"><div class="container"><h1 class="h1 sm">My Coupons</h1></div></section>
+<section class="sec sec-light tight"><div class="container agrid"><%- include('nav') %><div style="min-width:0">
+<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:18px">
+<h2 class="h3">Available offers (<%= offers.length %>)</h2>
+<a href="#request-coupon" class="btn sm ghost">Request coupon</a></div>
+<% if(!offers.length){ %><p class="box">No active coupons yet. You can request one below.</p><% } %>
+<% for(const o of offers){ %>
+<article class="box" style="border:1px dashed #bca164;margin-bottom:14px;overflow-wrap:anywhere">
+<small style="color:#795921;text-transform:uppercase;letter-spacing:.09em"><%= o.kind||'Store offer' %></small>
+<h3 style="margin:7px 0"><%= o.code %> · <%= o.label %></h3>
+<% if(o.description){ %><p><%= o.description %></p><% } %>
+<div style="font-size:14px"><%= o.min?'Minimum '+U.rupees(o.min):'No minimum' %><%= o.category?' · '+o.category:'' %><%= o.first?' · First order only':'' %><%= o.ends?' · Until '+o.ends+' IST':'' %></div>
+<% if(o.reason){ %><p class="muted"><%= o.reason %></p><a href="/shop" class="link">Shop now →</a>
+<% }else if(applied===o.code){ %><a href="/cart" class="link">Applied · View bag →</a>
+<% }else{ %><form style="margin-top:12px" action="/account/coupons/apply" method="post"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn sm dk" name="code" value="<%= o.code %>"><%= applied?'Switch coupon':'Apply to bag' %></button></form><% } %>
+</article><% } %>
+<div id="request-coupon" class="box" style="scroll-margin-top:120px"><h3>Request a coupon</h3>
+<% if(requests[0]?.state==='pending'){ %><p>Your request is pending review.</p><% }else{ %>
+<form action="/account/coupons/request" method="post"><input type="hidden" name="_csrf" value="<%= csrf %>">
+<label>Message (optional)<textarea name="note" maxlength="250" rows="2" placeholder="Tell us what you’re shopping for"></textarea></label>
+<button class="btn sm dk">Send request</button></form><% } %>
+<% if(requests.length){ %><h4 style="margin-top:18px">Recent requests</h4><% } %>
+<% for(const r of requests){ %><p style="overflow-wrap:anywhere"><strong style="text-transform:capitalize"><%= r.state %></strong> · <small><%= r.created_at %> UTC</small><br><%= r.note %></p><% } %>
+</div></div></div></section>

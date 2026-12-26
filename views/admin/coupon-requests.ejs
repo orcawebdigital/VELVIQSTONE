@@ -1,0 +1,15 @@
+<div class="bar"><a href="/admin/r/coupons">← Discounts &amp; Coupons</a></div>
+<% if(!rows.length){ %><div class="card">No coupon requests yet.</div><% } %>
+<% for(const r of rows){ %>
+<section class="card" style="margin-bottom:12px;overflow-wrap:anywhere">
+<strong>#<%= r.user_id %> · <%= r.name||'Customer' %></strong> · <%= r.state %> <small><%= r.created_at %> UTC</small>
+<p><%= r.note||'Coupon requested' %></p>
+<% if(r.state==='pending'){ %>
+<form class="bar" method="post" action="/admin/coupon-requests/<%= r.id %>">
+<input type="hidden" name="_csrf" value="<%= csrf %>">
+<% if(r.choices.length){ %><select name="coupon_id" required aria-label="Personal coupon"><option value="">Choose a personal coupon</option>
+<% for(const c of r.choices){ %><option value="<%= c.id %>"><%= c.code %></option><% } %></select>
+<button class="btn sm" name="action" value="approve">Approve &amp; assign</button><% } %>
+<a href="/admin/r/coupons/new?request=<%= r.id %>" class="btn ghost sm">Create &amp; approve</a>
+<button class="link danger" name="action" value="decline" formnovalidate>Decline</button>
+</form><% } %></section><% } %>

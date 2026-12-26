@@ -37,21 +37,51 @@ Shop.shipping = (subtotal, freeCoupon) => {
   if (!lines0(subtotal)) return 0; if (freeCoupon) return 0; if (min > 0 && subtotal >= min) return 0; return flat;
 };
 const lines0 = s => s > 0;
-Shop.couponCheck = (code, lines, user, email) => {
+// Share the same validation with manual entry, automatic discounts and order creation.
+Shop.wallet = (lines,user) => {
+  const uid=user?.role==='customer'?user.id:0;
+  const codes=db.prepare(`SELECT code FROM coupons WHERE active=1 AND
+    (audience='public' OR (? > 0 AND (audience='event' OR id IN
+      (SELECT coupon_id FROM coupon_recipients WHERE user_id=?))))
+    ORDER BY audience='public',id DESC`).all(uid,uid);
+  const offers=[];
+  for(const {code} of codes){
+    const {coupon:c,discount,free,error}=Shop.couponCheck(code,lines,user,user?.email);
+    if(error || (lines!==null && !free && !discount)) continue;
+    const label=free?'Free shipping':c.type==='percent'?c.value+'% off':U.rupees(c.value*100)+' off';
+    offers.push({code,label,min:c.min_order,first:c.first_order,category:c.category_id?db.prepare("SELECT name FROM categories WHERE id=?").get(c.category_id)?.name:"",description:c.description,discount,kind:
+      ({welcome:'Welcome',personal:'Just for you',event:'Event'})[c.audience]||'',
+      ends:c.ends_at?new Date(c.ends_at.replace(' ','T')+'Z').toLocaleString('en-IN',
+        {timeZone:'Asia/Kolkata',day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'}):''});
+  }
+  return offers;
+};
+Shop.couponCheck = (code, lines, user, email, previewGrant=false) => {
   code = String(code || '').toUpperCase().replace(/\s+/g,''); if (!code) return { error: 'Enter a coupon code' };
   const c = db.prepare('SELECT * FROM coupons WHERE code=?').get(code); if (!c) return { error: 'This coupon is not valid' };
+  if(c.audience!=='public'){
+    const customer=user?.role==='customer' && user.id;
+    if(!customer || (!(previewGrant && lines===null && c.audience==='personal') && c.audience!=='event' && !db.prepare(
+        'SELECT 1 FROM coupon_recipients WHERE coupon_id=? AND user_id=?'
+      ).get(c.id,user.id))) return {error:'This coupon is not valid'};
+  }
+  if(!require('./coupon-controls').allowed(c,user,email))return {error:'This offer is unavailable'};
   if(!c.active)return {error:'This coupon is inactive'};
   if(!['freeship','percent','fixed'].includes(c.type)||(c.type!=='freeship'&&!(c.value>0))||(c.type==='percent'&&c.value>100))return {error:'This offer is unavailable'};
   const now = new Date().toISOString().slice(0, 16).replace('T', ' ');
   if (c.starts_at && c.starts_at.replace('T', ' ').slice(0,16) > now) return { error: 'This coupon is not active yet' };
   if (c.ends_at && c.ends_at.replace('T', ' ').slice(0,16) < now) return { error: 'This coupon has expired' };
   if (c.usage_limit && c.used >= c.usage_limit) return { error: 'This coupon has reached its usage limit' };
+  if (c.first_order) { const prev = db.prepare("SELECT 1 FROM orders WHERE (user_id=? OR email=?) AND status NOT IN ('cancelled','pending_payment') LIMIT 1").get(user?.id || 0, email || ''); if (prev) return { error: 'This coupon is only for first orders' }; }
+  if(c.audience==='welcome'){
+    if(db.prepare('SELECT 1 FROM coupon_usage WHERE coupon_id=? AND user_id=?').get(c.id,user.id))
+      return {error:'You have already used your welcome coupon'};
+  } else if (c.per_user) { const n = db.prepare('SELECT COUNT(*) n FROM coupon_usage WHERE coupon_id=? AND (user_id=? OR email=?)').get(c.id, user?.id || 0, email || '___').n; if (n >= c.per_user) return { error: 'You have already used this coupon' }; }
+  if(lines===null) return {coupon:c,free:c.type==='freeship'};
   const elig = lines.filter(l => !c.category_id || l.category_id === c.category_id);
   const base = elig.reduce((a, l) => a + l.total, 0), sub = lines.reduce((a, l) => a + l.total, 0);
   if (!elig.length) return { error: 'This coupon does not apply to the items in your bag' };
   if (c.min_order && sub < c.min_order) return { error: `Add items worth ${U.rupees(c.min_order - sub)} more to use this coupon` };
-  if (c.first_order) { const prev = db.prepare("SELECT 1 FROM orders WHERE (user_id=? OR email=?) AND status NOT IN ('cancelled','pending_payment') LIMIT 1").get(user?.id || 0, email || ''); if (prev) return { error: 'This coupon is only for first orders' }; }
-  if (c.per_user) { const n = db.prepare('SELECT COUNT(*) n FROM coupon_usage WHERE coupon_id=? AND (user_id=? OR email=?)').get(c.id, user?.id || 0, email || '___').n; if (n >= c.per_user) return { error: 'You have already used this coupon' }; }
   let discount = 0, free = false;
   if (c.type === 'percent') discount = Math.floor(base * c.value / 100); else if (c.type === 'fixed') discount = Math.min(base, Math.round(c.value * 100)); else if (c.type === 'freeship') free = true;
   if (c.max_discount && discount > c.max_discount) discount = c.max_discount;

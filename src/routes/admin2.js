@@ -1,12 +1,62 @@
 const bcrypt = require('bcryptjs');
 const { router, guard, back, A, istToUtc, utcToIst, ROLES, range, stats } = require('./admin');
 const db = require('../lib/db'), S = require('../lib/settings'), U = require('../lib/util'), M = require('../lib/media'), Shop = require('../lib/shop'), R = require('../lib/razorpay');
+require('../lib/coupon-controls').mount(router,guard,back);
+router.get('/coupon-customers',guard('marketing'),(req,res)=>{
+  const n=Number(req.query.n);
+  if(!Number.isSafeInteger(n)||n<0||n>1000000)return res.sendStatus(400);
+  const min=n+(req.query.op==='above'?1:0);
+  const statuses=req.query.mode==='confirmed'?"'confirmed','processing','packed','shipped','out_for_delivery','delivered'":"'delivered'";
+  const rows=db.prepare(`SELECT u.id,u.name,COUNT(o.id) AS orders FROM users u
+    LEFT JOIN orders o ON o.user_id=u.id AND o.status IN (${statuses}) AND coalesce(o.payment_status,'')!='refunded'
+    WHERE u.role='customer' AND u.status='active' GROUP BY u.id HAVING COUNT(o.id)>=? ORDER BY orders DESC,u.id`).all(min);
+  if(!require('./admin').can(req.user,'customers'))for(const row of rows)delete row.name;
+  res.set('Cache-Control','no-store').json(rows);
+});
+router.get('/coupon-requests',guard('marketing'),(req,res)=>{
+  const rows=db.prepare(`SELECT r.*,u.name,u.status FROM coupon_requests r JOIN users u ON r.user_id=u.id
+    ORDER BY r.state='pending' DESC,r.id DESC LIMIT 150`).all();
+  const choices=db.prepare("SELECT id,code FROM coupons WHERE audience='personal' AND active=1 ORDER BY code").all();
+  for(const row of rows){
+    if(!require('./admin').can(req.user,'customers'))delete row.name;
+    if(row.state==='pending')row.choices=choices.filter(c=>grantable(c.id,row.user_id));
+  }
+  res.admin('coupon-requests',{title:'Coupon requests',rows});
+});
+function requestDefaults(id){
+  if(!id)return {};
+  const r=db.prepare("SELECT id,user_id FROM coupon_requests WHERE id=? AND state='pending'").get(id);
+  return r?{requestId:r.id,recipients:'#'+r.user_id,audience:'personal',per_user:1}:{};
+}
+function grantable(id,uid){
+  const c=db.prepare("SELECT * FROM coupons WHERE id=? AND audience='personal' AND active=1").get(id);
+  if(!c||db.prepare('SELECT 1 FROM coupon_recipients WHERE coupon_id=? AND user_id=?').get(id,uid))return false;
+  const user=db.prepare("SELECT * FROM users WHERE id=? AND role='customer' AND status='active'").get(uid);
+  return user && !Shop.couponCheck(c.code,null,user,user.email,true).error;
+}
+router.post('/coupon-requests/:id',guard('marketing'),(req,res)=>{
+  const done=db.transaction(()=>{
+    const row=db.prepare("SELECT * FROM coupon_requests WHERE id=? AND state='pending'").get(req.params.id);
+    if(!row || !['approve','decline'].includes(req.body.action))return false;
+    const approve=req.body.action==='approve';
+    const cid=approve?Number(req.body.coupon_id):null;
+    if(approve){
+      if(!Number.isSafeInteger(cid)||!grantable(cid,row.user_id))return false;
+      db.prepare('INSERT INTO coupon_recipients(coupon_id,user_id) VALUES(?,?)').run(cid,row.user_id);
+    }
+    db.prepare('UPDATE coupon_requests SET state=?,coupon_id=?,reviewed_at=CURRENT_TIMESTAMP WHERE id=?')
+      .run(approve?'approved':'declined',cid,row.id);
+    return true;
+  })();
+  if(done)U.log(req,'coupon.request.'+req.body.action,String(req.params.id));
+  back(req,res,done?'ok':'err',done?'Request updated.':'Check the request and choose an available personal coupon.','/admin/coupon-requests');
+});
 // ---------- generic CRUD resources ----------
 const catOpts = () => db.prepare('SELECT id,name FROM categories ORDER BY sort,id').all().map(c => [c.id, c.name]);
 const RES = {
   categories: { table: 'categories', title: 'Categories', perm: 'products', slug: true, cols: [['name', 'Name'], ['slug', 'Slug'], ['active', 'Active', 'bool'], ['sort', 'Sort']], fields: () => [['name', 'Name', 'text', { req: 1 }], ['slug', 'URL slug (auto if blank)', 'text'], ['description', 'Description', 'textarea'], ['image', 'Category image', 'image', { folder: 'categories' }], ['sort', 'Sort order', 'number'], ['active', 'Active (shown on store when it has products)', 'checkbox'], ['seo_title', 'SEO title', 'text'], ['seo_desc', 'SEO description', 'textarea']] },
   collections: { table: 'collections', title: 'Collections', perm: 'products', slug: true, cols: [['name', 'Name'], ['slug', 'Slug'], ['active', 'Active', 'bool'], ['sort', 'Sort']], fields: () => [['name', 'Name', 'text', { req: 1 }], ['slug', 'URL slug', 'text'], ['description', 'Description', 'textarea'], ['image', 'Collection banner', 'image', { folder: 'collections' }], ['sort', 'Sort order', 'number'], ['active', 'Active', 'checkbox'], ['seo_title', 'SEO title', 'text'], ['seo_desc', 'SEO description', 'textarea']] },
-  coupons: { table: 'coupons', title: 'Coupons & Discounts', perm: 'marketing', cols: [['code', 'Code'], ['type', 'Type'], ['value', 'Value'], ['min_order', 'Min order', 'rupees'], ['used', 'Used'], ['active', 'Active', 'bool']], fields: () => [['code', 'Coupon code', 'text', { req: 1 }], ['description', 'Description', 'text'], ['type', 'Type', 'select', { options: [['percent', 'Percentage discount'], ['fixed', 'Fixed amount (₹)'], ['freeship', 'Free shipping']] }], ['value', 'Value (% or ₹)', 'number'], ['min_order', 'Minimum order (₹)', 'rupees'], ['max_discount', 'Maximum discount (₹, 0 = none)', 'rupees'], ['starts_at', 'Starts (IST)', 'datetime'], ['ends_at', 'Expires (IST)', 'datetime'], ['usage_limit', 'Total usage limit (0 = unlimited)', 'number'], ['per_user', 'Uses per customer (0 = unlimited)', 'number'], ['first_order', 'First order only', 'checkbox'], ['category_id', 'Limit to category', 'select', { options: [['', 'All categories'], ...catOpts()] }], ['automatic', 'Apply automatically when eligible', 'checkbox'], ['active', 'Active (customers can use it)', 'checkbox']] },
+  coupons: { table: 'coupons', title: 'Coupons & Discounts', help:'Choose an audience when adding or editing a coupon.', perm: 'marketing', cols: [['code', 'Code'], ['type', 'Type'], ['value', 'Value'], ['audience','Audience'], ['min_order', 'Min order', 'rupees'], ['used', 'Used'], ['active', 'Active', 'bool']], fields: () => [['code', 'Coupon code', 'text', { req: 1 }], ['description', 'Description', 'text'], ['type', 'Type', 'select', { options: [['percent', 'Percentage discount'], ['fixed', 'Fixed amount (₹)'], ['freeship', 'Free shipping']] }], ['value', 'Value (% or ₹)', 'number'], ['min_order', 'Minimum order (₹)', 'rupees'], ['max_discount', 'Maximum discount (₹, 0 = none)', 'rupees'], ['starts_at', 'Starts (IST)', 'datetime'], ['ends_at', 'Expires (IST)', 'datetime'], ['usage_limit', 'Total usage limit (0 = unlimited)', 'number'], ['per_user', 'Uses per customer (0 = unlimited)', 'number'], ['first_order', 'First order only', 'checkbox'], ['category_id', 'Limit to category', 'select', { options: [['', 'All categories'], ...catOpts()] }], ['automatic', 'Apply automatically when eligible', 'checkbox'], ['active', 'Active (customers can use it)', 'checkbox']] },
   home: { table: 'home_sections', title: 'Homepage Sections', perm: 'content', order: 'sort,id', cols: [['sort', 'Order'], ['type', 'Type'], ['title', 'Heading'], ['visible', 'Visible', 'bool']], fields: () => [['type', 'Section type', 'select', { options: ['hero', 'highlights', 'categories', 'products', 'editorial', 'occasions', 'story', 'promo', 'shoplook', 'gifting', 'reviews', 'care', 'social', 'newsletter', 'faq', 'richtext', 'imagetext'].map(x => [x, x]) }], ['sort', 'Order (lower = higher on page)', 'number'], ['visible', 'Visible on homepage', 'checkbox'], ['title', 'Heading', 'text'], ['subtitle', 'Small label / subheading', 'text'], ['body', 'Text (for lists use one "Title | text" per line)', 'textarea'], ['button_text', 'Button label', 'text'], ['button_link', 'Button link', 'text'], ['image', 'Image', 'image', { folder: 'homepage' }], ['extra', 'Advanced options (JSON). Products: {"source":"new|best|trending|featured|cat:earrings","limit":8}. Hero: {"button2":["Label","/link"]}', 'textarea']], help: 'Hero sections are combined into one slideshow. Change the order numbers to rearrange sections.' },
   pages: { table: 'pages', title: 'Pages & Policies', perm: 'content', cols: [['title', 'Title'], ['slug', 'URL'], ['status', 'Status'], ['updated_at', 'Updated']], fields: () => [['title', 'Page title', 'text', { req: 1 }], ['slug', 'URL slug (/pages/slug)', 'text'], ['status', 'Status', 'select', { options: [['published', 'Published'], ['draft', 'Draft (hidden)']] }], ['content', 'Content (HTML). Tokens like {{email}}, {{phone_display}}, {{address}}, {{window}}, {{refund}} fill from Store Settings.', 'html'], ['seo_title', 'SEO title', 'text'], ['seo_desc', 'SEO description', 'textarea']], slug: true, html: ['content'], system: true },
   blog: { table: 'blog_posts', title: 'Blog', perm: 'blog', order: 'id DESC', slug: true, cols: [['title', 'Title'], ['category', 'Category'], ['status', 'Status'], ['published_at', 'Published']], fields: () => [['title', 'Title', 'text', { req: 1 }], ['slug', 'URL slug', 'text'], ['excerpt', 'Short excerpt', 'textarea'], ['content', 'Article (HTML)', 'html'], ['image', 'Featured image', 'image', { folder: 'blog' }], ['author', 'Author', 'text'], ['category', 'Category', 'text'], ['tags', 'Tags (comma separated)', 'text'], ['status', 'Status', 'select', { options: [['published', 'Published'], ['draft', 'Draft'], ['archived', 'Archived']] }], ['published_at', 'Publish date (IST, can be in the future)', 'datetime'], ['seo_title', 'SEO title', 'text'], ['seo_desc', 'SEO description', 'textarea']], html: ['content'] }
@@ -14,9 +64,12 @@ const RES = {
 const cfg = (req, res, next) => { const c = RES[req.params.res]; if (!c) return next('route'); req.cfg = c; req.fields = c.fields(); res.locals.cfg = c; res.locals.rkey = req.params.res; next(); };
 router.use('/r/:res', cfg, (req, res, next) => require('./admin').can(req.user, req.cfg.perm) ? next() : res.status(403).admin('msg', { title: 'Not allowed', msg: 'Your role does not have access to this section.' }));
 require('../lib/page-visibility').mount(router,guard);
-router.get('/r/:res', (req, res) => { const rows = db.prepare(`SELECT * FROM ${req.cfg.table} ORDER BY ${req.cfg.order || 'id'}`).all(); res.admin('list', { title: req.cfg.title, rows }); });
-router.get('/r/:res/new', (req, res) => res.admin('form', { title: 'New · ' + req.cfg.title, row: { id: 0, active: 1, visible: 1, status: req.params.res === 'coupons' ? '' : 'published', sort: 100, type: 'percent', extra: '{}' }, fields: req.fields }));
-router.get('/r/:res/:id', (req, res, next) => { const row = db.prepare(`SELECT * FROM ${req.cfg.table} WHERE id=?`).get(req.params.id); if (!row) return next(); res.admin('form', { title: 'Edit · ' + req.cfg.title, row, fields: req.fields, revisions: req.params.res === 'pages' ? db.prepare('SELECT id,created_at FROM page_revisions WHERE page_id=? ORDER BY id DESC LIMIT 10').all(row.id) : [] }); });
+router.get('/r/:res', (req, res) => { const rows = db.prepare(`SELECT * FROM ${req.cfg.table} ORDER BY ${req.cfg.order || 'id'}`).all(); res.admin('list', { title: req.cfg.title, rows, pendingCoupons:req.cfg.table==='coupons'?db.prepare("SELECT COUNT(*) n FROM coupon_requests WHERE state='pending'").get().n:0 }); });
+router.get('/r/:res/new', (req, res) => res.admin('form', { title: 'New · ' + req.cfg.title, row: { id: 0, ...(req.cfg.table==='coupons'?requestDefaults(req.query.request):{}), active: 1, visible: 1, status: req.params.res === 'coupons' ? '' : 'published', sort: 100, type: 'percent', extra: '{}' }, fields: req.fields }));
+router.get('/r/:res/:id', (req, res, next) => { const row = db.prepare(`SELECT * FROM ${req.cfg.table} WHERE id=?`).get(req.params.id); if (!row) return next();
+  if(req.cfg.table==='coupons' && row.audience==='personal')
+    row.recipients=db.prepare('SELECT user_id FROM coupon_recipients WHERE coupon_id=? ORDER BY user_id').all(row.id).map(x=>'#'+x.user_id).join(', ');
+  res.admin('form', { title: 'Edit · ' + req.cfg.title, row, fields: req.fields, revisions: req.params.res === 'pages' ? db.prepare('SELECT id,created_at FROM page_revisions WHERE page_id=? ORDER BY id DESC LIMIT 10').all(row.id) : [] }); });
 router.post('/r/:res/save', A(async (req, res) => {
   if (req.uploadError) return back(req, res, 'err', req.uploadError); const b = req.body, id = parseInt(b.id) || 0, c = req.cfg; const data = {};
   for (const [k, , type] of req.fields) {
@@ -25,15 +78,61 @@ router.post('/r/:res/save', A(async (req, res) => {
     else if (type === 'html' || (c.html || []).includes(k)) data[k] = U.clean(b[k]); else data[k] = String(b[k] ?? '').trim();
   }
   if (c.table === 'home_sections') { try { JSON.parse(data.extra || '{}'); } catch (e) { return back(req, res, 'err', 'Advanced options must be valid JSON.'); } data.extra = data.extra || '{}'; }
-  if (c.table === 'coupons') { data.code = data.code.toUpperCase().replace(/\s+/g, ''); if (!data.code) return back(req, res, 'err', 'Enter a coupon code.'); if (db.prepare('SELECT 1 FROM coupons WHERE code=? AND id!=?').get(data.code, id)) return back(req, res, 'err', 'That coupon code already exists.'); if (!data.category_id) data.category_id = null;
+  const review=c.table==='coupons'&&b.request_id?requestDefaults(b.request_id):null;
+  if(review && (!review.requestId||id||b.audience!=='personal'||b.recipients!==review.recipients||!data.active))
+    return back(req,res,'err','Create an active personal coupon for this request only.','/admin/coupon-requests');
+  const recipients=new Set(); let oldAudience;
+  if (c.table === 'coupons') {
+    const prev=id?db.prepare('SELECT audience FROM coupons WHERE id=?').get(id):null;
+    oldAudience=prev?.audience;
+    if(id&&!prev)return back(req,res,'err','Coupon no longer exists.');
+    data.audience=String(b.audience||(!id||prev?.audience==='public'?'public':''));
+    if(!['public','event','welcome','personal'].includes(data.audience))
+      return back(req,res,'err','Reload the coupon and choose its audience.');
+    if(data.audience!=='personal' && String(b.recipients||'').trim())
+      return back(req,res,'err','Choose Selected customers only, or clear the recipient list before changing the audience.');
+    if(data.audience==='personal'){
+      const tokens=String(b.recipients||'').split(/[,;\s]+/).filter(Boolean);
+      if(!tokens.length)return back(req,res,'err','Enter a registered customer email or #ID.');
+      for(const token of tokens){
+        const byId=/^#\d+$/.test(token);
+        const u=db.prepare("SELECT id FROM users WHERE role='customer' AND "+(byId?'id':'email')+"=?").get(byId?token.slice(1):token);
+        if(!u)return back(req,res,'err','Customer not found. Check each email or #ID.');
+        recipients.add(u.id);
+      }
+    }
+    if(data.audience==='welcome'){
+      data.per_user=1;
+      if(data.active && db.prepare("SELECT 1 FROM coupons WHERE audience='welcome' AND active=1 AND id!=? AND (coalesce(ends_at,'')='' OR substr(ends_at,1,16)>=strftime('%Y-%m-%d %H:%M','now'))").get(id))
+        return back(req,res,'err','Edit or deactivate the current welcome coupon first.');
+    }
+    if(data.audience==='event' && (!data.starts_at || !data.ends_at))
+      return back(req,res,'err','Set both the event start and expiry in IST.');
+ data.code = data.code.toUpperCase().replace(/\s+/g, ''); if (!data.code) return back(req, res, 'err', 'Enter a coupon code.'); if (db.prepare('SELECT 1 FROM coupons WHERE code=? AND id!=?').get(data.code, id)) return back(req, res, 'err', 'That coupon code already exists.'); if (!data.category_id) data.category_id = null;
     if(data.active && data.type!=='freeship' && (!(data.value>0)||!Number.isFinite(data.value)||(data.type==='percent'&&data.value>100)))return back(req,res,'err','Enter a positive discount. Percentage discounts cannot exceed 100%.');
     if(data.active&&data.starts_at&&data.ends_at&&data.ends_at<data.starts_at)return back(req,res,'err','Coupon end must be after the start.');
   }
   if (c.slug) data.slug = U.uniqueSlug(c.table, data.slug || data.name || data.title, id || null);
   if (c.table === 'pages' && id) { const o = db.prepare('SELECT * FROM pages WHERE id=?').get(id); db.prepare('INSERT INTO page_revisions(page_id,title,content) VALUES(?,?,?)').run(id, o.title, o.content); data.updated_at = new Date().toISOString().slice(0, 19).replace('T', ' '); }
   if (c.table === 'blog_posts' && !data.published_at) data.published_at = new Date().toISOString().slice(0, 19).replace('T', ' ');
-  const keys = Object.keys(data); if (id) db.prepare(`UPDATE ${c.table} SET ${keys.map(k => k + '=?').join(',')} WHERE id=?`).run(...Object.values(data), id); else db.prepare(`INSERT INTO ${c.table}(${keys.join(',')}) VALUES(${keys.map(() => '?').join(',')})`).run(...Object.values(data));
-  U.log(req, c.table + (id ? '.update' : '.create'), data.name || data.title || data.code || ''); res.flash('ok', 'Saved.'); res.redirect('/admin/r/' + req.params.res);
+  db.transaction(()=>{
+    const keys=Object.keys(data);
+    let saved=id;
+    if(id) db.prepare(`UPDATE ${c.table} SET ${keys.map(k=>k+'=?').join(',')} WHERE id=?`).run(...Object.values(data),id);
+    else saved=db.prepare(`INSERT INTO ${c.table}(${keys.join(',')}) VALUES(${keys.map(()=>'?').join(',')})`).run(...Object.values(data)).lastInsertRowid;
+    if(review){
+      const updated=db.prepare("UPDATE coupon_requests SET state='approved',coupon_id=?,reviewed_at=CURRENT_TIMESTAMP WHERE id=? AND state='pending'").run(saved,review.requestId);
+      if(!updated.changes)throw Error('Request already processed');
+    }
+    if(c.table==='coupons' && (data.audience!=='welcome'||oldAudience!=='welcome')){
+      const previous=db.prepare('SELECT user_id FROM coupon_recipients WHERE coupon_id=?').all(saved);
+      const remove=db.prepare('DELETE FROM coupon_recipients WHERE coupon_id=? AND user_id=?');
+      for(const {user_id} of previous)if(!recipients.has(user_id))remove.run(saved,user_id);
+      const grant=db.prepare('INSERT OR IGNORE INTO coupon_recipients(coupon_id,user_id) VALUES(?,?)');
+      for(const uid of recipients)grant.run(saved,uid);
+    }
+  })();
+  U.log(req, c.table + (id ? '.update' : '.create'), data.name || data.title || data.code || ''); res.flash('ok', 'Saved.'); res.redirect(review?'/admin/coupon-requests':'/admin/r/' + req.params.res);
 }));
 router.post('/r/:res/:id/restore/:rev', (req, res) => { const rv = db.prepare('SELECT * FROM page_revisions WHERE id=? AND page_id=?').get(req.params.rev, req.params.id); if (rv) { const o = db.prepare('SELECT * FROM pages WHERE id=?').get(req.params.id); db.prepare('INSERT INTO page_revisions(page_id,title,content) VALUES(?,?,?)').run(o.id, o.title, o.content); db.prepare("UPDATE pages SET title=?, content=?, updated_at=datetime('now') WHERE id=?").run(rv.title, rv.content, o.id); } res.flash('ok', 'Revision restored.'); res.redirect('/admin/r/pages/' + req.params.id); });
 router.post('/r/:res/:id/delete', (req, res) => { const row = db.prepare(`SELECT * FROM ${req.cfg.table} WHERE id=?`).get(req.params.id); if (!row) return res.redirect('/admin/r/' + req.params.res); if (req.cfg.system && row.system) return back(req, res, 'err', 'System pages cannot be deleted. You can hide them by setting them to Draft.'); if (req.params.res === 'categories' && db.prepare('SELECT 1 FROM products WHERE category_id=?').get(row.id)) return back(req, res, 'err', 'Move or delete the products in this category first.'); db.prepare(`DELETE FROM ${req.cfg.table} WHERE id=?`).run(row.id); U.log(req, req.cfg.table + '.delete', row.name || row.title || row.code); back(req, res, 'ok', 'Deleted.', '/admin/r/' + req.params.res); });

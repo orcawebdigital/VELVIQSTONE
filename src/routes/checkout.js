@@ -8,6 +8,7 @@ router.get('/', (req, res) => {
   if (!req.user && S('guest_checkout') !== '1') { res.flash('err', 'Please sign in to continue to checkout.'); req.session.next = '/checkout'; return res.redirect('/account/login'); }
   const t = Shop.totals(req.session.cart, req.session.coupon, req.user, req.user?.email || req.session.form?.email?.trim?.().toLowerCase()); if (t.couponError) req.session.coupon=false;
   const addrs = req.user ? db.prepare('SELECT * FROM addresses WHERE user_id=? ORDER BY is_default DESC,id').all(req.user.id) : [];
+  t.wallet=Shop.wallet(t.lines,req.user);
   res.page('checkout', { t, addrs, m: methods(), pre: req.query.pay, form: req.session.form || {}, seo: { title: 'Checkout | VELVIQSTONE', noindex: true } });
 });
 router.post('/', A(async (req, res) => {

@@ -1,0 +1,13 @@
+<div class="bar"><a href="/admin/r/coupons">← Discounts &amp; Coupons</a></div>
+<section class="card">
+<h3>Store-wide controls</h3>
+<p>All coupons overrides the other switches. Turning a group back on keeps each coupon’s own dates, limits and Active setting.</p>
+<% for(const [key,label] of Object.entries(scopes)){const on=switches[key]!==0; %>
+<form method="post" action="/admin/coupon-controls" style="display:flex;gap:14px;align-items:center;padding:17px 0;border-top:1px solid #e4e1da">
+<input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="scope" value="<%= key %>">
+<strong style="flex:1"><%= label %></strong>
+<span style="color:<%= on?'#166343':'#942d24' %>"><%= on?'ON':'OFF' %></span>
+<button class="btn sm <%= on?'ghost':'' %>" name="enabled" value="<%= on?0:1 %>">Turn <%= on?'off':'on' %></button>
+</form><% } %>
+<% if(switches.all===0){ %><p>All coupon groups are currently paused.</p><% } %>
+<p class="muted">New accounts created while welcome offers are off do not receive a welcome code later.</p></section>

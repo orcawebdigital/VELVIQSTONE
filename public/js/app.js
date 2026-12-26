@@ -39,6 +39,8 @@
       if(j.html && j.lineTotals){
         const temp=document.createElement('template');
         temp.innerHTML=j.html;
+        const wallet=temp.content.querySelector('.vs-wallet');
+        if(wallet) $('.cosum .vs-wallet')?.replaceWith(wallet);
         const list=temp.content.querySelector('.dlines');
         if(list){
           list.querySelectorAll('.qty').forEach((node,i)=>{
@@ -73,15 +75,21 @@
     }
   });
   let updatingCoupon=false;
-  async function changeCoupon(box){
+  document.addEventListener('click',e=>{
+    const pick=e.target.closest('[data-pick-code]');
+    if(!pick || pick.disabled)return;
+    const box=pick.closest('.vs-wallet').previousElementSibling;
+    if(box?.matches('[data-check-coupon],[data-coupon]'))changeCoupon(box,pick.dataset.pickCode);
+  });
+  async function changeCoupon(box,selected){
     if(updatingCoupon)return;
-    const btn=$('button',box),field=$('input',box),remove=!!box.dataset.applied,place=$('#placeBtn');
+    const btn=$('button',box),field=$('input',box),remove=!selected&&!!box.dataset.applied,place=$('#placeBtn');
     const notice=$('#coNotice'),old=place&&place.disabled;
     function message(msg,err){if(notice){notice.textContent=msg;notice.className=err?'err':'';}toast(msg,err);}
-    if(!remove&&!field.value.trim()){message('Enter a coupon code',true);field.focus();return;}
+    if(!remove&&!selected&&!field.value.trim()){message('Enter a coupon code',true);field.focus();return;}
     updatingCoupon=true; btn.disabled=true;if(place)place.disabled=true;
     try{
-      const j=await api('/api/cart/coupon',{code:remove?'':field.value.trim(),remove});
+      const j=await api('/api/cart/coupon',{code:remove?'':(selected||field.value.trim()),remove});
       if(j.pricing)render(j);
       message(j.error||j.ok||'Please try again',!!j.error);
     }catch{message('Could not update the coupon. Please refresh and check your total.',true);}
