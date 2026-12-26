@@ -1,0 +1,20 @@
+<section class="card">
+<div class="bar"><strong>Last 30 days</strong><a href="/admin/cart-activity">Refresh &amp; clear filters</a></div>
+<p class="muted">Each row shows the bag after an action. Only completed shipping details can trigger a delayed checkout alert. Order created includes pending payments.</p>
+<form method="get" action="/admin/cart-activity" style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:18px">
+<input aria-label="Search cart activity" name="q" value="<%= q %>" placeholder="Name, email, #ID, guest ID or item" style="flex:1;min-width:190px">
+<select aria-label="Activity" name="action"><option value="">All activity</option>
+<% for(const [key,label] of Object.entries(labels)){ %><option value="<%= key %>" <%= action===key?'selected':'' %>><%= label %></option><% } %></select>
+<button class="btn">Search</button>
+</form>
+<div style="overflow:auto"><table><tr><th>Time (IST)</th><th>Customer</th><th>Activity</th><th>Bag contents</th><th>Total</th></tr>
+<% for(const r of rows.slice(0,50)){ %>
+<tr><td><%= new Date(r.created.replace(' ','T')+'Z').toLocaleString('en-IN',{timeZone:'Asia/Kolkata'}) %></td>
+<td><% if(r.user_id){ %><a href="/admin/customers/<%= r.user_id %>"><%= r.name||'Customer' %> #<%= r.user_id %></a><br><small><%= r.email %></small>
+<% }else{ %><a href="/admin/cart-activity?q=<%= r.visitor %>">Guest · <%= r.visitor.slice(0,8) %></a><% } %></td>
+<td><strong style="color:<%= r.action==='order'?'#176847':r.action==='address'?'#85560c':'#122153' %>"><%= labels[r.action] %></strong>
+<% if(r.detail){ %><br><small><%= r.detail %></small><% } %></td>
+<td style="white-space:pre-line;min-width:150px"><%= r.items||'Empty bag' %></td><td><%= U.rupees(r.amount) %></td></tr>
+<% } %>
+<% if(!rows.length){ %><tr><td colspan="5">No matching activity yet.</td></tr><% } %></table></div>
+<div class="bar"><% const link=n=>'/admin/cart-activity?q='+encodeURIComponent(q)+'&action='+action+'&page='+n; if(page>1){ %><a href="<%= link(page-1) %>">Newer</a><% } %><% if(rows.length>50){ %><a href="<%= link(page+1) %>">Older</a><% } %></div></section>

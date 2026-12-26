@@ -1,5 +1,33 @@
 (function () {
   'use strict';
+  const checkout=document.querySelector('#coform');
+  if(checkout?.querySelector('[data-checkout-progress]')){
+    let timer,last=0,dirty=true,interacted=false,wasComplete=false;
+    function report(force){
+      if(!dirty||!interacted)return;
+      const field=k=>checkout.elements.namedItem(k);
+      const val=k=>field(k).value.trim();
+      const complete=!(!['name','email','phone','line1','city','state','pincode'].every(val)
+        ||!field('email').validity.valid||!/^\S+@\S+\.\S+$/.test(val('email'))
+        ||! /^[6-9]\d{9}$/.test(val('phone').replace(/\D/g,'').slice(-10))||! /^[1-9]\d{5}$/.test(val('pincode')));
+      if(!complete&&!wasComplete)return;
+      if(complete!==wasComplete)force=true;
+      wasComplete=complete;
+      if(!force&&Date.now()-last<15000){timer=setTimeout(()=>report(false),15000);return;}
+      dirty=false;last=Date.now();
+      fetch('/checkout/progress',{method:'POST',credentials:'same-origin',keepalive:true,
+        headers:{'content-type':'application/json','x-csrf-token':field('_csrf').value},
+        body:JSON.stringify(complete?{complete:true,email:val('email')}:{complete:false})
+      }).then(r=>{if(!r.ok)dirty=true}).catch(()=>{dirty=true;wasComplete=true});
+    }
+    function changed(){interacted=true;dirty=true;clearTimeout(timer);timer=setTimeout(()=>report(false),750)}
+    checkout.addEventListener('input',changed);
+    checkout.addEventListener('change',changed);
+    checkout.addEventListener('click',e=>{if(e.target.closest('[data-addr],[data-check-coupon],.vs-wallet'))changed()});
+    window.addEventListener('pagehide',()=>report(true));
+    document.addEventListener('visibilitychange',()=>{if(document.hidden)report(true)});
+  }
+
   var $ = function (s, r) { return (r || document).querySelector(s); }, $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   var csrf = ($('meta[name=csrf]') || {}).content, body = document.body, reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : s; return d.innerHTML; }

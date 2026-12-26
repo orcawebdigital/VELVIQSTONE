@@ -2,7 +2,7 @@
 <section class="sec sec-light tight"><div class="container agrid"><%- include('nav') %><div style="min-width:0">
 <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:18px">
 <h2 class="h3">Available offers (<%= offers.length %>)</h2>
-<a href="#request-coupon" class="btn sm ghost">Request coupon</a></div>
+<a href="#request-coupon" class="btn sm dk" style="color:#fff!important;background:#111d50!important;border:1px solid #111d50!important;opacity:1!important">Request coupon</a></div>
 <% if(!offers.length){ %><p class="box">No active coupons yet. You can request one below.</p><% } %>
 <% for(const o of offers){ %>
 <article class="box" style="border:1px dashed #bca164;margin-bottom:14px;overflow-wrap:anywhere">

@@ -1,12 +1,15 @@
 const express = require('express'), router = express.Router(), bcrypt = require('bcryptjs');
 const db = require('../lib/db'), S = require('../lib/settings'), U = require('../lib/util'), Shop = require('../lib/shop'), Auth = require('../lib/auth');
 const need = (req, res, next) => { if (!req.user) { req.session.next = req.originalUrl; return res.redirect('/account/login'); } if (req.user.role !== 'customer' && false) return next(); next(); };
-function loginUser(req, res, u) {
+function loginUser(req, res, u, created=false) {
+  const activity=require('../lib/cart-activity'),visitor=activity.visitor(req);
   const guest = req.session.cart || [], wish = req.session.wish || [], orders = req.session.orders;
   let saved = []; try { saved = JSON.parse(u.cart_json || '[]'); } catch (e) { }
   const merged = [...saved]; for (const g of guest) { const ex = merged.find(i => i.pid === g.pid && (i.vid || null) === (g.vid || null)); if (ex) ex.qty = Math.min(10, ex.qty + g.qty); else merged.push(g); }
   return new Promise(ok => req.session.regenerate(() => { req.session.uid = u.id; req.session.cart = merged; req.session.orders = orders; req.session.csrf = U.token(16); wish.forEach(w => db.prepare('INSERT OR IGNORE INTO wishlist VALUES(?,?)').run(u.id, w));
-    db.prepare("UPDATE users SET last_login=datetime('now'), cart_json=? WHERE id=?").run(JSON.stringify(merged), u.id); ok(); }));
+    db.prepare("UPDATE users SET last_login=datetime('now'), cart_json=? WHERE id=?").run(JSON.stringify(merged), u.id);
+    activity.link(visitor,u.id);
+    require('../lib/customer-mail').login(u.id,created); ok(); }));
 }
 router.get('/login', (req, res) => res.page('account/login', { auth: Auth.methods(), seo: { title: 'Sign in | VELVIQSTONE', noindex: true } }));
 router.post('/login', async (req, res) => {
@@ -17,7 +20,7 @@ router.post('/login', async (req, res) => {
 });
 
 // Google sign-in
-const done = async (req, res, r) => { if (r.error) { res.flash('err', r.error); return res.redirect('/account/login'); } const next = req.session.next; await loginUser(req, res, r.user); res.flash('ok', r.created ? 'Welcome to VELVIQSTONE! Your account is ready.' : 'Signed in. Welcome back!'); res.redirect(next && next.startsWith('/') ? next : '/account'); };
+const done = async (req, res, r) => { if (r.error) { res.flash('err', r.error); return res.redirect('/account/login'); } const next = req.session.next; await loginUser(req, res, r.user,r.created); res.flash('ok', r.created ? 'Welcome to VELVIQSTONE! Your account is ready.' : 'Signed in. Welcome back!'); res.redirect(next && next.startsWith('/') ? next : '/account'); };
 const gRedirect = res => `${res.locals.baseUrl}/account/google/callback`;
 router.get('/google', (req, res) => {
   if (!Auth.methods().google) { res.flash('err', 'Google sign-in is not available right now.'); return res.redirect('/account/login'); }
@@ -39,7 +42,7 @@ router.post('/register', async (req, res) => {
   const id = db.prepare('INSERT INTO users(name,email,phone,password_hash,verified,marketing) VALUES(?,?,?,?,0,?)')
     .run(b.name.trim().slice(0,80),email,String(b.phone || '').slice(0,20),bcrypt.hashSync(b.password,11),b.marketing ? 1 : 0).lastInsertRowid;
   if (b.marketing) db.prepare('INSERT OR IGNORE INTO subscribers(email) VALUES(?)').run(email);
-  await loginUser(req,res,db.prepare('SELECT * FROM users WHERE id=?').get(id));
+  await loginUser(req,res,db.prepare('SELECT * FROM users WHERE id=?').get(id),true);
   res.flash('ok','Welcome to VELVIQSTONE! Your account is ready.');
   res.redirect('/account');
 });
@@ -63,6 +66,7 @@ router.post('/coupons/apply',(req,res)=>{
   const result=Shop.couponCheck(req.body.code,Shop.cartLines(req.session.cart||[]),req.user,req.user.email);
   if(result.error){res.flash('err',result.error);return res.redirect('/account/coupons');}
   req.session.coupon=result.coupon.code;
+  require('../lib/cart-activity').record(req,'coupon',result.coupon.code);
   res.redirect('/cart');
 });
 router.post('/coupons/request',(req,res)=>{

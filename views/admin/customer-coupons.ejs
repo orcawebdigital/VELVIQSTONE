@@ -1,5 +1,5 @@
 <div class="bar"><a href="/admin/customers/<%= u.id %>">← Customer #<%= u.id %></a> <a href="/admin/r/coupons">Discounts &amp; Coupons</a></div>
-<section class="card"><h3><%= u.name||u.email %></h3><p><%= u.email %></p>
+<section class="card"><a class="btn" style="float:right" href="/admin/r/coupons/new?customer=<%= u.id %>">+ Add coupon</a><h3><%= u.name||u.email %></h3><p><%= u.email %></p>
 <p>Assign a personal offer or change access for this customer only. Enable and Restore keep previous use counts and expiry dates.</p>
 <div style="overflow:auto"><table><tr><th>Coupon</th><th>Audience</th><th>Account access</th><th>Uses</th><th>Actions</th></tr>
 <% for(const c of rows){ %><tr><td><strong><%= c.code %></strong><br>
@@ -8,8 +8,15 @@
 <td><form method="post" action="/admin/customers/<%= u.id %>/coupons" style="display:flex;gap:6px">
 <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="coupon_id" value="<%= c.id %>">
 <% for(const action of c.actions){ %><button class="btn sm <%= action==='Revoke'?'ghost':'' %>" name="action" value="<%= action %>"><%= action %></button><% } %>
+<% if(c.assigned && !c.state && c.active && !c.expired && !c.paused && ['personal','welcome'].includes(c.audience)){ %>
+<button class="btn sm ghost" name="action" value="Email">Send email</button><% } %>
 </form></td></tr><% } %></table></div>
 <small>Public codes are also available to guests. Use personal coupons for account-only offers.</small></section>
+<section class="card"><h3>Recent emails</h3>
+<p>Refresh to update. SMTP accepted means your mail server accepted the message. Check the inbox or spam folder for delivery.</p>
+<% if(!messages.length){ %><small>No recent sign-in or coupon emails.</small><% } else { %>
+<table><tr><th>Time (IST)</th><th>Message</th><th>Status</th></tr>
+<% for(const m of messages){ %><tr><td><%= new Date(m.created_at.replace(' ','T')+'Z').toLocaleString('en-IN',{timeZone:'Asia/Kolkata'}) %></td><td><%= m.kind %> <%= m.code||'' %></td><td><%= m.status %></td></tr><% } %></table><% } %></section>
 <section class="card"><h3>Coupon history</h3>
 <% if(!events.length){ %>No activity yet.<% }else{ %>
 <table><tr><th>When (IST)</th><th>Coupon</th><th>Activity</th></tr>

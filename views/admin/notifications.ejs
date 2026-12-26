@@ -1,3 +1,21 @@
+<% if(alerts){ %>
+<section class="card" style="margin-bottom:20px">
+<h3>Store email alerts</h3>
+<form class="form" method="post" action="/admin/notifications/alerts">
+<input type="hidden" name="_csrf" value="<%= csrf %>">
+<div class="fgrid"><label>Owner email (optional override)<input type="email" name="recipient" value="<%= alerts.recipient %>" placeholder="<%= S('email') %>"></label>
+<label>Inactive checkout delay (minutes)<input type="number" name="delay" min="5" max="1440" required value="<%= alerts.delay %>"></label></div>
+<p>Alerts go to <strong><%= alerts.to %></strong>. Leave blank to use the same inbox as New Order emails.</p>
+<label class="chk"><input type="checkbox" name="signup" value="1" <%= alerts.signup?'checked':'' %>> New customer account</label>
+<label class="chk"><input type="checkbox" name="checkout" value="1" <%= alerts.checkout?'checked':'' %>> Shipping details completed without an order</label>
+<button class="btn">Save alerts</button>
+</form>
+<details style="margin-top:15px"><summary style="cursor:pointer">Recent alerts · last 7 days</summary>
+<p>Waiting includes checkouts still within the delay. SMTP accepted confirms handoff to the mail server.</p>
+<table><tr><th>Activity (IST)</th><th>Alert</th><th>Status</th></tr>
+<% for(const a of alerts.recent){ %><tr><td><%= new Date(a.updated.replace(' ','T')+'Z').toLocaleString('en-IN',{timeZone:'Asia/Kolkata'}) %></td><td><%= a.kind %></td><td><%= a.status %></td></tr><% } %>
+</table></details></section>
+<% } %>
 <div class="grid2"><div class="card"><h3>Low / out of stock (<%= low.length %>)</h3><% low.forEach(p=>{ %><p><a href="/admin/products/<%= p.id %>"><%= p.name %></a> — <b><%= p.stock %></b> left</p><% }) %><% if(!low.length){ %><p class="muted">All good.</p><% } %></div><div class="card"><h3>Orders waiting (<%= pend.length %>)</h3><% pend.forEach(o=>{ %><p><a href="/admin/orders/<%= o.id %>"><%= o.ref %></a> · <%= o.name %> · <%= U.rupees(o.total) %> · <%= o.status %></p><% }) %></div>
 <div class="card"><h3>Return requests (<%= rets.length %>)</h3><% rets.forEach(r=>{ %><p><a href="/admin/returns"><%= r.ref %></a> · <%= r.reason %></p><% }) %></div><div class="card"><h3>Support & grievances</h3><% tix.forEach(t=>{ %><p><a href="/admin/tickets"><%= t.ref %></a> · <%= t.subject %></p><% }) %><% grv.forEach(t=>{ %><p><a href="/admin/grievances"><%= t.ref %></a> · grievance (acknowledge within 48h)</p><% }) %></div>
 <div class="card"><h3>Other</h3><p><a href="/admin/reviews"><%= revs %> review(s)</a> awaiting moderation · <%= del %> account deletion request(s)</p></div></div>

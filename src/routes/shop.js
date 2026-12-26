@@ -126,8 +126,9 @@ router.post('/reviews', A(async (req, res) => {
   db.prepare('INSERT INTO reviews(product_id,user_id,name,rating,title,body,images,verified) VALUES(?,?,?,?,?,?,?,1)').run(pid, req.user.id, String(req.body.name || req.user.name).slice(0, 60), rating, String(req.body.title || '').slice(0, 100), String(req.body.body || '').slice(0, 1500), JSON.stringify(imgs));
   res.flash('ok', 'Thank you! Your review will appear after moderation.'); res.redirect('/product/' + p.slug);
 }));
+const activity=require('../lib/cart-activity');
 // ---------- cart ----------
-const save = req => { if(!req.session.cart?.length)delete req.session.coupon; if (req.user) db.prepare('UPDATE users SET cart_json=? WHERE id=?').run(JSON.stringify(req.session.cart || []), req.user.id); };
+const save = req => { if(!req.session.cart?.length){delete req.session.coupon;delete req.session.checkoutAfter;require('../lib/store-alerts').clear(req);} if (req.user) db.prepare('UPDATE users SET cart_json=? WHERE id=?').run(JSON.stringify(req.session.cart || []), req.user.id); };
 function cartView(req) {
   const t=Shop.totals(req.session.cart || [], req.session.coupon, req.user, req.user?.email);
   t.wallet=Shop.wallet(t.lines,req.user);
@@ -141,23 +142,29 @@ router.post('/api/cart/add', (req, res) => {
   const v = vid ? db.prepare('SELECT * FROM variants WHERE id=? AND product_id=?').get(vid, pid) : null; const stock = v ? v.stock : p.stock;
   req.session.cart = req.session.cart || []; const ex = req.session.cart.find(i => i.pid === pid && (i.vid || null) === vid); const want = (ex ? ex.qty : 0) + qty;
   if (p.track_stock && want > stock) return res.status(400).json({ error: stock > 0 ? `Only ${stock} left in stock` : 'This piece is currently sold out' });
-  if (ex) ex.qty = Math.min(10, want); else req.session.cart.push({ pid, vid, qty }); save(req); cartJson(req, res, { added: p.name });
+  if (ex) ex.qty = Math.min(10, want); else req.session.cart.push({ pid, vid, qty }); save(req); activity.record(req,'add',p.name); cartJson(req, res, { added: p.name });
 });
-router.post('/api/cart/update', (req, res) => { const pid = parseInt(req.body.pid), vid = parseInt(req.body.vid) || null, qty = parseInt(req.body.qty); req.session.cart = (req.session.cart || []).map(i => i.pid === pid && (i.vid || null) === vid ? { ...i, qty: Math.min(10, qty) } : i).filter(i => i.qty > 0); save(req); cartJson(req, res); });
+router.post('/api/cart/update', (req, res) => { const pid = parseInt(req.body.pid), vid = parseInt(req.body.vid) || null, qty = parseInt(req.body.qty);
+  const before=Shop.cartLines(req.session.cart).find(l=>l.pid===pid && (l.vid||null)===vid);
+  if(!before||!Number.isFinite(qty))return cartJson(req,res);
+  req.session.cart = (req.session.cart || []).map(i => i.pid === pid && (i.vid || null) === vid ? { ...i, qty: Math.min(10, qty) } : i).filter(i => i.qty > 0); save(req);
+  if(before.qty!==qty)activity.record(req,qty>0?'change':'remove',before.name+' · '+before.qty+' → '+Math.max(0,Math.min(10,qty)));
+  cartJson(req, res); });
 router.post('/api/cart/coupon', (req,res)=>{
   const code=String(req.body.code||'').trim();
   if(req.body.remove===true||(!code&&req.body.remove==null)){
-    req.session.coupon=false; // Suppress automatic offers until the bag is cleared or a code is applied.
+    const previous=cartView(req).coupon;
+    req.session.coupon=false;if(previous)activity.record(req,'uncoupon',previous.code); // Suppress automatic offers until the bag is cleared or a code is applied.
     return cartJson(req,res,{ok:'Coupon removed'});
   }
   const result=Shop.couponCheck(code,Shop.cartLines(req.session.cart),req.user,req.user?.email);
   if(result.error)return cartJson(req,res,{error:result.error});
-  req.session.coupon=result.coupon.code;
+  req.session.coupon=result.coupon.code;activity.record(req,'coupon',result.coupon.code);
   cartJson(req,res,{ok:'Coupon '+result.coupon.code+' applied'});
 });
 router.get('/api/cart', (req, res) => cartJson(req, res));
 router.get('/cart', (req, res) => { const t = cartView(req); if (t.couponError) req.session.coupon=false; res.page('cart', { t, seo: { title: 'Your Bag | VELVIQSTONE', noindex: true } }); });
-router.post('/cart/save-for-later', (req, res) => { const pid = parseInt(req.body.pid); req.session.cart = (req.session.cart || []).filter(i => i.pid !== pid); if (req.user) db.prepare('INSERT OR IGNORE INTO wishlist VALUES(?,?)').run(req.user.id, pid); else req.session.wish = [...new Set([...(req.session.wish || []), pid])]; save(req); res.flash('ok', 'Moved to your wishlist.'); res.redirect('/cart'); });
+router.post('/cart/save-for-later', (req, res) => { const pid = parseInt(req.body.pid); req.session.cart = (req.session.cart || []).filter(i => i.pid !== pid); if (req.user) db.prepare('INSERT OR IGNORE INTO wishlist VALUES(?,?)').run(req.user.id, pid); else req.session.wish = [...new Set([...(req.session.wish || []), pid])]; save(req); activity.record(req,'later',db.prepare('SELECT name FROM products WHERE id=?').get(pid)?.name||''); res.flash('ok', 'Moved to your wishlist.'); res.redirect('/cart'); });
 // ---------- wishlist ----------
 router.post('/api/wishlist', (req, res) => { const pid = parseInt(req.body.pid); if (!db.prepare('SELECT 1 FROM products WHERE id=?').get(pid)) return res.status(404).json({}); let on;
   if (req.user) { const has = db.prepare('DELETE FROM wishlist WHERE user_id=? AND product_id=?').run(req.user.id, pid).changes; if (!has) db.prepare('INSERT INTO wishlist VALUES(?,?)').run(req.user.id, pid); on = !has; res.json({ on, count: db.prepare('SELECT COUNT(*) n FROM wishlist WHERE user_id=?').get(req.user.id).n }); }

@@ -1,0 +1,49 @@
+<section id="recipient-browser" hidden style="padding:14px;margin-top:12px;background:#f7f8fc;border:1px solid #d7dce8;border-radius:10px">
+<label>Find customers
+<input type="search" autocomplete="off" placeholder="Name, email, phone or #ID" style="width:100%"></label>
+<small role="status"></small>
+<div data-people style="max-height:225px;overflow:auto;margin:8px 0"></div>
+<button type="button" class="btn sm ghost" data-more hidden>Load more</button>
+</section>
+<script>
+document.addEventListener('DOMContentLoaded',()=>{
+ const root=document.getElementById('recipient-browser'),form=root.closest('form');
+ const field=form.elements.recipients,audience=form.elements.audience,search=root.querySelector('input');
+ const list=root.querySelector('[data-people]'),more=root.querySelector('[data-more]'),msg=root.querySelector('small');
+ const tokens=()=>field.value.split(/[,;\s]+/).filter(Boolean);
+ const clean=v=>v.toLowerCase();
+ let start=0,version=0,timer;
+ function sync(){
+   const values=new Set(tokens().map(clean));
+   for(const box of list.querySelectorAll('input'))box.checked=values.has(box.value)||values.has(box.dataset.email);
+   msg.textContent=list.childElementCount+' shown · '+values.size+' selected';
+ }
+ async function load(reset){
+   if(reset){start=0;list.replaceChildren();more.hidden=true}
+   const id=++version;more.disabled=true;msg.textContent='Loading…';
+   try{
+     const response=await fetch('/admin/coupon-picker?'+new URLSearchParams({q:search.value,start}));
+     if(!response.ok)throw Error();
+     const result=await response.json();if(version!==id)return;
+     for(const u of result.rows){
+       const label=document.createElement('label'),box=document.createElement('input');
+       label.className='chk';label.style.cssText='display:flex;gap:9px;align-items:center;padding:9px 0;border-bottom:1px solid #dedfe6;overflow-wrap:anywhere;cursor:pointer';
+       box.type='checkbox';box.value='#'+u.id;box.dataset.email=clean(u.email||'');
+       box.onchange=()=>{
+         const vals=tokens().filter(v=>v!==box.value&&clean(v)!==box.dataset.email);
+         if(box.checked)vals.push(box.value);
+         field.value=vals.join(', ');sync();
+       };
+       label.append(box,(u.name||'Customer')+' · #'+u.id+' · '+(u.email||''));list.append(label);
+     }
+     start+=result.rows.length;more.hidden=!result.more;sync();
+   }catch{if(id===version)msg.textContent='Could not load customers. Search again or enter their email below.'}
+   finally{if(id===version)more.disabled=false}
+ }
+ function show(){root.hidden=audience.value!=='personal';root.style.display=root.hidden?'none':'block';if(!root.hidden)load(true)}
+ field.addEventListener('input',sync);audience.addEventListener('change',show);
+ search.oninput=()=>{version++;clearTimeout(timer);timer=setTimeout(()=>load(true),180)};
+ search.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();clearTimeout(timer);load(true)}};
+ more.onclick=()=>load(false);show();
+});
+</script>

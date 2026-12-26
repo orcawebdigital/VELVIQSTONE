@@ -94,6 +94,41 @@ db.transaction(() => {
       code TEXT NOT NULL, action TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
     CREATE INDEX IF NOT EXISTS customer_coupon_events ON coupon_events(user_id,id);
+    CREATE TABLE IF NOT EXISTS cart_activity(
+      id INTEGER PRIMARY KEY, visitor TEXT NOT NULL,user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+      action TEXT NOT NULL,detail TEXT,items TEXT,amount INTEGER,created TEXT DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE INDEX IF NOT EXISTS cart_activity_visitor ON cart_activity(visitor,id);
+    CREATE INDEX IF NOT EXISTS cart_activity_age ON cart_activity(created);
+    CREATE TABLE IF NOT EXISTS store_alert_config(
+      id INTEGER PRIMARY KEY,recipient TEXT DEFAULT '',signup INTEGER DEFAULT 1,checkout INTEGER DEFAULT 1,delay INTEGER DEFAULT 30
+    );
+    INSERT OR IGNORE INTO store_alert_config(id) VALUES(1);
+    CREATE TABLE IF NOT EXISTS store_alerts(
+      id INTEGER PRIMARY KEY AUTOINCREMENT,kind TEXT NOT NULL,user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+      basket TEXT UNIQUE,email TEXT,details TEXT,updated TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      status TEXT DEFAULT 'Waiting',attempts INTEGER DEFAULT 0,retry_at TEXT
+    );
+    CREATE INDEX IF NOT EXISTS store_alert_pending ON store_alerts(status,updated);
+    CREATE TRIGGER IF NOT EXISTS owner_new_account AFTER INSERT ON users
+    WHEN NEW.role='customer' AND (SELECT signup FROM store_alert_config WHERE id=1)=1 BEGIN
+      INSERT INTO store_alerts(kind,user_id) VALUES('signup',NEW.id);
+    END;
+    CREATE TRIGGER IF NOT EXISTS owner_checkout_ordered AFTER INSERT ON orders BEGIN
+      DELETE FROM store_alerts WHERE kind='checkout' AND status='Waiting'
+        AND (user_id=NEW.user_id OR email=lower(trim(NEW.email)));
+    END;
+    CREATE TABLE IF NOT EXISTS customer_mail(
+      id INTEGER PRIMARY KEY AUTOINCREMENT,user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      kind TEXT NOT NULL,coupon_id INTEGER REFERENCES coupons(id) ON DELETE CASCADE,
+      status TEXT NOT NULL DEFAULT 'Queued',created_at TEXT DEFAULT CURRENT_TIMESTAMP,claimed_at TEXT
+    );
+    CREATE INDEX IF NOT EXISTS mail_queue_pending ON customer_mail(status,id);
+    CREATE INDEX IF NOT EXISTS mail_customer ON customer_mail(user_id,id);
+    CREATE TRIGGER IF NOT EXISTS email_new_coupon AFTER INSERT ON coupon_recipients BEGIN
+      INSERT INTO customer_mail(user_id,kind,coupon_id)
+      SELECT NEW.user_id,'Coupon',id FROM coupons WHERE id=NEW.coupon_id AND audience IN ('welcome','personal') AND active=1;
+    END;
     CREATE TRIGGER IF NOT EXISTS coupon_granted AFTER INSERT ON coupon_recipients BEGIN
       INSERT INTO coupon_events(user_id,code,action)
       SELECT NEW.user_id,code,'Assigned' FROM coupons WHERE id=NEW.coupon_id;

@@ -23,6 +23,17 @@ router.get('/coupon-requests',guard('marketing'),(req,res)=>{
   }
   res.admin('coupon-requests',{title:'Coupon requests',rows});
 });
+function customerDefaults(req){
+  const u=require('./admin').can(req.user,'customers')&&db.prepare("SELECT id FROM users WHERE role='customer' AND status='active' AND id=?").get(String(req.query.customer));
+  return {audience:'personal',recipients:u?'#'+u.id:'',per_user:1};
+}
+router.get('/coupon-picker',guard('marketing'),guard('customers'),(req,res)=>{
+  const q=String(req.query.q||'').trim().slice(0,120).replace(/^#/,'').toLowerCase();
+  const rows=db.prepare(`SELECT id,name,email FROM users WHERE role='customer' AND status='active'
+    AND (instr(lower(name),?) OR instr(lower(email),?) OR instr(phone,?) OR CAST(id AS TEXT)=? OR ?='')
+    ORDER BY name COLLATE NOCASE,id LIMIT 41 OFFSET ?`).all(q,q,q,q,q,Math.min(10000000,Math.max(0,parseInt(req.query.start)||0)));
+  res.set('Cache-Control','private, no-store').json({rows:rows.slice(0,40),more:rows.length>40});
+});
 function requestDefaults(id){
   if(!id)return {};
   const r=db.prepare("SELECT id,user_id FROM coupon_requests WHERE id=? AND state='pending'").get(id);
@@ -65,7 +76,7 @@ const cfg = (req, res, next) => { const c = RES[req.params.res]; if (!c) return 
 router.use('/r/:res', cfg, (req, res, next) => require('./admin').can(req.user, req.cfg.perm) ? next() : res.status(403).admin('msg', { title: 'Not allowed', msg: 'Your role does not have access to this section.' }));
 require('../lib/page-visibility').mount(router,guard);
 router.get('/r/:res', (req, res) => { const rows = db.prepare(`SELECT * FROM ${req.cfg.table} ORDER BY ${req.cfg.order || 'id'}`).all(); res.admin('list', { title: req.cfg.title, rows, pendingCoupons:req.cfg.table==='coupons'?db.prepare("SELECT COUNT(*) n FROM coupon_requests WHERE state='pending'").get().n:0 }); });
-router.get('/r/:res/new', (req, res) => res.admin('form', { title: 'New · ' + req.cfg.title, row: { id: 0, ...(req.cfg.table==='coupons'?requestDefaults(req.query.request):{}), active: 1, visible: 1, status: req.params.res === 'coupons' ? '' : 'published', sort: 100, type: 'percent', extra: '{}' }, fields: req.fields }));
+router.get('/r/:res/new', (req, res) => res.admin('form', { title: 'New · ' + req.cfg.title, row: { id: 0, ...(req.cfg.table==='coupons'?req.query.customer?customerDefaults(req):requestDefaults(req.query.request):{}), active: 1, visible: 1, status: req.params.res === 'coupons' ? '' : 'published', sort: 100, type: 'percent', extra: '{}' }, fields: req.fields }));
 router.get('/r/:res/:id', (req, res, next) => { const row = db.prepare(`SELECT * FROM ${req.cfg.table} WHERE id=?`).get(req.params.id); if (!row) return next();
   if(req.cfg.table==='coupons' && row.audience==='personal')
     row.recipients=db.prepare('SELECT user_id FROM coupon_recipients WHERE coupon_id=? ORDER BY user_id').all(row.id).map(x=>'#'+x.user_id).join(', ');
@@ -87,8 +98,9 @@ router.post('/r/:res/save', A(async (req, res) => {
     oldAudience=prev?.audience;
     if(id&&!prev)return back(req,res,'err','Coupon no longer exists.');
     data.audience=String(b.audience||(!id||prev?.audience==='public'?'public':''));
-    if(!['public','event','welcome','personal'].includes(data.audience))
+    if(!['public','event','welcome','personal','manual'].includes(data.audience))
       return back(req,res,'err','Reload the coupon and choose its audience.');
+    if(data.audience==='manual')data.automatic=0;
     if(data.audience!=='personal' && String(b.recipients||'').trim())
       return back(req,res,'err','Choose Selected customers only, or clear the recipient list before changing the audience.');
     if(data.audience==='personal'){
@@ -158,6 +170,7 @@ router.get('/settings/:g', (req, res, next) => { if (!require('./admin').can(req
 router.post('/settings/:g', A(async (req, res, next) => { const g = GROUPS[req.params.g]; if (!g) return next(); const perm = gperm(req.params.g); if (!require('./admin').can(req.user, perm)) return res.status(403).send('Not allowed');
   for (const [k, , type] of g[1]) { if (type === 'checkbox') S.set(k, req.body[k] ? '1' : '0'); else if (type === 'image' || type === 'video') { const f = (req.files || []).find(x => x.fieldname === k + '_file'); S.set(k, f ? (await M.save(f, { folder: 'branding' })).url : (req.body[k] || '')); } else S.set(k, String(req.body[k] ?? '').trim()); }
   U.log(req, 'settings.' + req.params.g, 'updated'); res.flash('ok', 'Settings saved.'); res.redirect('/admin/settings/' + req.params.g); }));
+router.get('/cart-activity',guard('customers'),require('../lib/cart-activity').page);
 // ---------- customers ----------
 router.get('/customers', guard('customers'), (req, res) => { const q = req.query.q; const rows = db.prepare(`SELECT u.*, (SELECT COUNT(*) FROM orders o WHERE o.user_id=u.id AND o.status IN ('confirmed','processing','packed','shipped','out_for_delivery','delivered')) n, (SELECT IFNULL(SUM(total),0) FROM orders o WHERE o.user_id=u.id AND o.status IN ('confirmed','processing','packed','shipped','out_for_delivery','delivered')) spent FROM users u WHERE u.role='customer' ${q ? 'AND (u.name LIKE @q OR u.email LIKE @q OR u.phone LIKE @q)' : ''} ORDER BY u.id DESC`).all(q ? { q: '%' + q + '%' } : {});
   if (req.query.export) return res.type('text/csv').attachment('customers.csv').send(U.csv([['Name', 'Email', 'Phone', 'Orders', 'Spent', 'Marketing consent', 'Status', 'Joined']].concat(rows.map(r => [r.name, r.email, r.phone, r.n, r.spent / 100, r.marketing ? 'yes' : 'no', r.status, r.created_at]))));
@@ -186,7 +199,8 @@ router.get('/integrations', guard('settings'), (req, res) => res.admin('integrat
 router.post('/integrations/test/:what', guard('settings'), A(async (req, res) => { try { if (req.params.what === 'razorpay') { await R.ping(); return back(req, res, 'ok', 'Razorpay connection works.'); } if (req.params.what === 'cloudinary') { const r = await fetch(`https://api.cloudinary.com/v1_1/${process.env.CLOUDINARY_CLOUD_NAME}/ping`, { headers: { Authorization: 'Basic ' + Buffer.from(process.env.CLOUDINARY_API_KEY + ':' + process.env.CLOUDINARY_API_SECRET).toString('base64') } }); return back(req, res, r.ok ? 'ok' : 'err', r.ok ? 'Cloudinary connection works.' : 'Cloudinary rejected the credentials.'); } if (req.params.what === 'smtp') { const ok = await U.mail(S('email'), 'VELVIQSTONE test email', '<p>SMTP works.</p>'); return back(req, res, ok ? 'ok' : 'err', ok ? 'Test email sent to ' + S('email') : 'Could not send. Check SMTP settings.'); } } catch (e) { return back(req, res, 'err', 'Connection failed: ' + e.message); } back(req, res, 'err', 'Unknown test'); }));
 router.post('/integrations/migrate', guard('settings'), A(async (req, res) => { try { const st = await M.migrate(() => { }); U.log(req, 'media.migrate', JSON.stringify(st)); back(req, res, st.failed ? 'err' : 'ok', `Migration finished: ${st.uploaded} uploaded, ${st.skipped} skipped, ${st.failed} failed.`); } catch (e) { back(req, res, 'err', e.message); } }));
 // ---------- notifications, reports, staff, security, logs ----------
-router.get('/notifications', guard('notifications'), (req, res) => res.admin('notifications', { title: 'Notifications', low: db.prepare("SELECT * FROM products WHERE status='active' AND track_stock=1 AND stock<=low_stock ORDER BY stock").all(), pend: db.prepare("SELECT * FROM orders WHERE status IN ('pending_confirmation','pending_payment') ORDER BY id DESC LIMIT 15").all(), rets: db.prepare("SELECT r.*, o.ref FROM returns r JOIN orders o ON o.id=r.order_id WHERE r.status='requested'").all(), tix: db.prepare("SELECT * FROM tickets WHERE status='open' ORDER BY id DESC LIMIT 10").all(), grv: db.prepare("SELECT * FROM grievances WHERE status='received' ORDER BY id DESC LIMIT 10").all(), revs: db.prepare("SELECT COUNT(*) n FROM reviews WHERE status='pending'").get().n, del: db.prepare('SELECT COUNT(*) n FROM users WHERE delete_requested=1').get().n }));
+router.post('/notifications/alerts',guard('settings'),require('../lib/store-alerts').save);
+router.get('/notifications', guard('notifications'), (req, res) => res.admin('notifications', { alerts:require('./admin').can(req.user,'settings')?require('../lib/store-alerts').dashboard():null, title: 'Notifications', low: db.prepare("SELECT * FROM products WHERE status='active' AND track_stock=1 AND stock<=low_stock ORDER BY stock").all(), pend: db.prepare("SELECT * FROM orders WHERE status IN ('pending_confirmation','pending_payment') ORDER BY id DESC LIMIT 15").all(), rets: db.prepare("SELECT r.*, o.ref FROM returns r JOIN orders o ON o.id=r.order_id WHERE r.status='requested'").all(), tix: db.prepare("SELECT * FROM tickets WHERE status='open' ORDER BY id DESC LIMIT 10").all(), grv: db.prepare("SELECT * FROM grievances WHERE status='received' ORDER BY id DESC LIMIT 10").all(), revs: db.prepare("SELECT COUNT(*) n FROM reviews WHERE status='pending'").get().n, del: db.prepare('SELECT COUNT(*) n FROM users WHERE delete_requested=1').get().n }));
 router.get('/reports', guard('reports'), (req, res) => { if (req.query.sales) { const rg = range(req.query), st = stats(rg); return res.type('text/csv').attachment('sales-summary.csv').send(U.csv([['Date', 'Revenue (INR)', 'Orders', 'Page views']].concat(st.charts.days.map((d, i) => [d, st.charts.rev[i], st.charts.ord[i], st.charts.views[i]])))); } res.admin('reports', { title: 'Reports' }); });
 router.get('/staff', guard('staff'), (req, res) => res.admin('staff', { title: 'Staff & Permissions', rows: db.prepare("SELECT * FROM users WHERE role!='customer' ORDER BY id").all(), roles: Object.keys(ROLES), perms: ROLES }));
 router.post('/staff', guard('staff'), (req, res) => { const b = req.body, email = String(b.email || '').trim().toLowerCase(); if (!/^\S+@\S+\.\S+$/.test(email) || String(b.password || '').length < 10 || !ROLES[b.role]) return back(req, res, 'err', 'Enter a valid email, a role and a password of at least 10 characters.'); if (db.prepare('SELECT 1 FROM users WHERE email=?').get(email)) return back(req, res, 'err', 'That email is already registered.'); db.prepare('INSERT INTO users(name,email,password_hash,role,verified) VALUES(?,?,?,?,1)').run(b.name || email, email, bcrypt.hashSync(b.password, 12), b.role); U.log(req, 'staff.create', `${email} ${b.role}`); back(req, res, 'ok', 'Staff member added.'); });

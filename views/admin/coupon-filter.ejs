@@ -56,7 +56,7 @@
     if(!ids.length){status.textContent='Select at least one customer.';return;}
     const field=form.elements.recipients;
     field.value=[...new Set([...field.value.split(/[,;\s]+/).filter(Boolean),...ids])].join(', ');
-    form.elements.audience.value='personal';
+    form.elements.audience.value='personal';form.elements.audience.dispatchEvent(new Event('change'));field.dispatchEvent(new Event('input'));
     clear();
     status.textContent='Selection added. Review the recipients above and click Save.';
   };

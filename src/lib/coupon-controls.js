@@ -1,5 +1,5 @@
 const db=require('./db'), U=require('./util');
-const scopes={all:'All coupons',public:'Public',welcome:'Welcome',event:'Events',personal:'Personal & order filters'};
+const scopes={all:'All coupons',public:'Public',manual:'Manual · Reels & ads',welcome:'Welcome',event:'Events',personal:'Personal & order filters'};
 function enabled(scope){
   return !db.prepare("SELECT 1 FROM coupon_switches WHERE scope IN ('all',?) AND enabled=0").get(scope);
 }
@@ -66,12 +66,18 @@ function mount(router,guard,back){
     const events=db.prepare(`SELECT code,action,created_at FROM coupon_events WHERE user_id=?
       UNION ALL SELECT coupon AS code,'Used · '||ref AS action,created_at FROM orders WHERE user_id=? AND coupon!=''
       ORDER BY created_at DESC LIMIT 51 OFFSET ?`).all(u.id,u.id,(page-1)*50);
-    res.set('Cache-Control','private, no-store').admin('customer-coupons',{title:'Customer coupons',rows,u,events,page,scopes});
+    const messages=db.prepare('SELECT m.*,c.code FROM customer_mail m LEFT JOIN coupons c ON c.id=m.coupon_id WHERE m.user_id=? ORDER BY m.id DESC LIMIT 12').all(u.id);
+    res.set('Cache-Control','private, no-store').admin('customer-coupons',{messages,title:'Customer coupons',rows,u,events,page,scopes});
   });
   router.post(route,...permissions,(req,res)=>{
     const u=customer(req.params.id);
     if(!u)return res.sendStatus(404);
     const action=req.body.action,cid=Number(req.body.coupon_id);
+    if(action==='Email'){
+      const ok=Number.isSafeInteger(cid)&&require('./customer-mail').resend(u.id,cid);
+      if(ok)U.log(req,'coupon.email','customer #'+u.id+' coupon #'+cid);
+      return back(req,res,ok?'ok':'err',ok?'Email queued. Refresh Recent emails shortly.':'Check eligibility or wait one minute before sending again.','/admin/customers/'+u.id+'/coupons');
+    }
     const ok=update(u.id,cid,action);
     if(ok)U.log(req,'coupon.'+action,'customer #'+u.id+' coupon #'+cid);
     back(req,res,ok?'ok':'err',ok?'Coupon access updated.':'Check the current coupon status.','/admin/customers/'+u.id+'/coupons');

@@ -7,9 +7,11 @@
 <% if(row.requestId){ %><input type="hidden" name="request_id" value="<%= row.requestId %>"><p>Saving this coupon approves request #<%= row.requestId %> for customer <%= row.recipients %>. Keep the recipient and audience unchanged.</p><% } %>
 <label>Audience
 <select name="audience" required>
-<% for(const [key,title] of Object.entries({public:'Public · including guests',welcome:'New signups · welcome coupon',event:'Event · all signed-in customers',personal:'Selected customers only'})){ %>
+<% for(const [key,title] of Object.entries({public:'Public · including guests',welcome:'New signups · welcome coupon',event:'Event · all signed-in customers',personal:'Selected customers only',manual:'Hidden · manual code for reels & ads'})){ %>
 <option value="<%= key %>" <%= (row.audience||'public')===key?'selected':'' %>><%= title %></option>
 <% } %></select></label>
+<p data-manual-help hidden>Anyone with the code can enter it in the bag or at checkout. It stays out of Offers and My Coupons. Automatic application is off.</p>
+<% if(!row.requestId && can('customers')){ %><%- include('customer-picker') %><% } %>
 <label style="margin-top:10px">Selected customers only · registered email or #ID
 <textarea name="recipients" rows="2" placeholder="customer@example.com, #42"><%= row.recipients||'' %></textarea></label>
 <% if(!row.requestId){ %><%- include('coupon-filter') %><% } %>
@@ -17,6 +19,14 @@
 <p style="font-size:13px">Welcome coupons go to accounts created while the coupon is active, once per customer. Only one welcome coupon can be active. For an event, set both dates below in IST and use Description for the event name.</p>
 </fieldset>
 <% } %>
+<% if(rkey==="coupons"){ %><script>
+document.addEventListener('DOMContentLoaded',()=>{
+ const audience=document.querySelector('[name=audience]'),auto=document.querySelector('[name=automatic]');
+ function sync(){const manual=audience.value==='manual';document.querySelector('[data-manual-help]').hidden=!manual;
+ if(auto){auto.disabled=manual;if(manual)auto.checked=false;}}
+ audience.addEventListener('change',sync);sync();
+});
+</script><% } %>
 <% fields.forEach(f=>{ const [k,l,t,o]=f; const v=row[k]; const o2=o||{}; %>
 <% if(t==='checkbox'){ %><label class="chk w2" id="f-<%= k %>"><input type="checkbox" name="<%= k %>" value="1" <%= v?'checked':'' %>> <%= l %></label>
 <% } else { %><label id="f-<%= k %>" class="<%= ['textarea','html','image'].includes(t)?'w2':'' %>"><%= l %><% if(t==='select'){ %><select name="<%= k %>"><% (o2.options||[]).forEach(op=>{ const ov=Array.isArray(op)?op[0]:op, ol=Array.isArray(op)?op[1]:op; %><option value="<%= ov %>" <%= String(v??'')===String(ov)?'selected':'' %>><%= ol %></option><% }) %></select>

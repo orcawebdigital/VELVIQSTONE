@@ -40,7 +40,7 @@ const lines0 = s => s > 0;
 // Share the same validation with manual entry, automatic discounts and order creation.
 Shop.wallet = (lines,user) => {
   const uid=user?.role==='customer'?user.id:0;
-  const codes=db.prepare(`SELECT code FROM coupons WHERE active=1 AND
+  const codes=db.prepare(`SELECT code FROM coupons WHERE active=1 AND audience!='manual' AND
     (audience='public' OR (? > 0 AND (audience='event' OR id IN
       (SELECT coupon_id FROM coupon_recipients WHERE user_id=?))))
     ORDER BY audience='public',id DESC`).all(uid,uid);
@@ -59,7 +59,7 @@ Shop.wallet = (lines,user) => {
 Shop.couponCheck = (code, lines, user, email, previewGrant=false) => {
   code = String(code || '').toUpperCase().replace(/\s+/g,''); if (!code) return { error: 'Enter a coupon code' };
   const c = db.prepare('SELECT * FROM coupons WHERE code=?').get(code); if (!c) return { error: 'This coupon is not valid' };
-  if(c.audience!=='public'){
+  if(!['public','manual'].includes(c.audience)){
     const customer=user?.role==='customer' && user.id;
     if(!customer || (!(previewGrant && lines===null && c.audience==='personal') && c.audience!=='event' && !db.prepare(
         'SELECT 1 FROM coupon_recipients WHERE coupon_id=? AND user_id=?'
@@ -91,7 +91,7 @@ Shop.totals = (items, code, user, email) => {
   const lines = Shop.cartLines(items); const subtotal = lines.reduce((a, l) => a + l.total, 0);
   let discount = 0, free = false, coupon = null, couponError = null;
   if (code) { const r = Shop.couponCheck(code, lines, user, email); if (r.error) couponError = r.error; else { discount = r.discount; free = r.free; coupon = r.coupon; } }
-  else if(code!==false) { const auto = db.prepare("SELECT code FROM coupons WHERE automatic=1 AND active=1").all(); for (const a of auto) { const r = Shop.couponCheck(a.code, lines, user, email); if (!r.error && r.discount + (r.free ? Shop.shipping(subtotal,false) : 0) > discount + (free ? Shop.shipping(subtotal,false) : 0)) { discount = r.discount; free = r.free; coupon = r.coupon; } } }
+  else if(code!==false) { const auto = db.prepare("SELECT code FROM coupons WHERE automatic=1 AND active=1 AND audience!='manual'").all(); for (const a of auto) { const r = Shop.couponCheck(a.code, lines, user, email); if (!r.error && r.discount + (r.free ? Shop.shipping(subtotal,false) : 0) > discount + (free ? Shop.shipping(subtotal,false) : 0)) { discount = r.discount; free = r.free; coupon = r.coupon; } } }
   const shipping = Shop.shipping(subtotal, free);
   const mrpTotal = lines.reduce((a, l) => a + (l.mrp || l.unit) * l.qty, 0);
   const total = Math.max(0, subtotal - discount + shipping);
