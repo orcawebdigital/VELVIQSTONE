@@ -95,7 +95,16 @@ router.post('/delete/google',(req,res)=>{
   const g=Auth.googleUrl(gRedirect(res));
   delete req.session.gstate;delete req.session.gnonce;delete req.session.deleteProof;
   req.session.deleteChallenge={uid:req.user.id,state:g.state,nonce:g.nonce,until:Date.now()+5*60*1000};
-  res.redirect(g.url);
+  // Finish the same-origin POST before the top-level OAuth navigation.
+  res.set({'Cache-Control':'no-store','Referrer-Policy':'no-referrer'}).send(`<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Verify your account | VELVIQSTONE</title>
+<style>body{font:16px/1.6 system-ui;color:#11194a;background:#faf8f5;margin:0}main{margin:12vh auto;padding:2rem;max-width:30rem;background:white;border:1px solid #e9e1d5;border-radius:16px}a{color:inherit}#google{display:inline-block;padding:12px 22px;background:#101956;color:white;text-decoration:none;border-radius:8px}</style>
+<main><strong>VELVIQSTONE</strong><h1>Opening Google…</h1>
+<p>Choose the Google account you used to sign in. You will return here to confirm your request.</p>
+<a id="google" href="${U.esc(g.url)}">Continue with Google</a>
+<p><a href="/account/profile#delete-account">Cancel and return to profile</a></p></main>
+<script>window.location.replace(document.getElementById('google').href)</script></html>`);
 });
 router.get('/coupons',(req,res)=>{
   const requests=db.prepare('SELECT state,note,created_at FROM coupon_requests WHERE user_id=? ORDER BY id DESC LIMIT 10').all(req.user.id);

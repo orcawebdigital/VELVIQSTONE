@@ -1,6 +1,12 @@
 <% if(mailStatus){ %>
 <section class="card"><div class="bar"><h3>Account emails</h3><a href="/admin/customers/<%= u.id %>">Refresh status</a></div>
 <p>New account alerts go to <strong><%= mailStatus.to %></strong> · <a href="/admin/notifications">Notification settings</a></p>
+<% if(mailStatus.smtp){ %>
+<details><summary style="cursor:pointer">Email going to spam? Check sender settings</summary>
+<p>Configured From domain <strong><%= mailStatus.senderDomain||'Unknown' %></strong>. <%= mailStatus.explicitFrom?'Using SMTP_FROM_EMAIL.':'Using the store contact email as the sender.' %></p>
+<% if(mailStatus.differentDomain){ %><p>The SMTP login and From domains differ. Check that your mail provider authorizes this sender. A verified alias can be valid.</p><% } %>
+<p>In Gmail, open the received message and choose More → Show original. Check SPF, DKIM and DMARC for the actual message. SMTP acceptance does not confirm authentication or inbox placement.</p>
+</details><% } %>
 <% if(!mailStatus.smtp){ %><p>SMTP is not configured.</p><% } %>
 <div style="overflow:auto"><table><tr><th>Message</th><th>Latest request (IST)</th><th>Status</th><th></th></tr>
 <% for(const [key,label] of [['welcome','Customer welcome'],['signup','Owner · new account'],['login','Customer sign-in'],['notice','Manual notice']]){const m=mailStatus[key];const off=key==='signup'&&!mailStatus.on; %>

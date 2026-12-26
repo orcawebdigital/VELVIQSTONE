@@ -3,7 +3,11 @@ function status(uid){
   const signup=db.prepare("SELECT updated AS created_at,status,attempts FROM store_alerts WHERE kind='signup' AND user_id=? ORDER BY id DESC LIMIT 1").get(uid);
   const last=kind=>db.prepare('SELECT m.status,m.created_at,r.message_id,r.recipient,r.smtp_code FROM customer_mail m LEFT JOIN customer_receipts r ON r.mail_id=m.id WHERE m.user_id=? AND m.kind=? ORDER BY m.id DESC LIMIT 1').get(uid,kind);
   const cfg=alerts.dashboard();
-  return {notice:last('Notice'),welcome:last('Welcome'),login:last('Sign-in'),signup,to:cfg.to,on:cfg.signup,smtp:U.smtpOn()};
+  const sender=String(process.env.SMTP_FROM_EMAIL||require('./settings')('email')||'').trim().toLowerCase();
+  const login=String(process.env.SMTP_USER||'').trim().toLowerCase();
+  const senderDomain=sender.split('@')[1]||'';
+  const differentDomain=login.includes('@') && login.split('@')[1]!==senderDomain;
+  return {senderDomain,differentDomain,explicitFrom:!!process.env.SMTP_FROM_EMAIL,notice:last('Notice'),welcome:last('Welcome'),login:last('Sign-in'),signup,to:cfg.to,on:cfg.signup,smtp:U.smtpOn()};
 }
 function send(req,res){
   const uid=Number(req.params.id),kind=req.body.kind;
